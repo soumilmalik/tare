@@ -50,7 +50,9 @@ export function authUrl(origin: string, state: string) {
     response_type: "code",
     scope: SCOPES.join(" "),
     access_type: "offline",
-    prompt: "consent", // always hand back a refresh token
+    // Pick the Fitbit Google account (it can differ from the Tare login), and
+    // always hand back a refresh token.
+    prompt: "select_account consent",
     include_granted_scopes: "true",
     state,
   });
