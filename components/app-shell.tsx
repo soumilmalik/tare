@@ -1,12 +1,13 @@
 "use client";
 
-import { House, Sparkles, UserRound } from "lucide-react";
+import { House, Sunrise, Sparkles, UserRound } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import { useCallback, useMemo, useState } from "react";
 import { AppNavContext, type AppNav, type TabId } from "@/components/app-context";
 import { LogFlowProvider } from "@/components/log/log-flow";
 import { Onboarding } from "@/components/onboarding";
 import { AiMealsScreen } from "@/components/screens/ai-meals-screen";
+import { DayScreen } from "@/components/screens/day-screen";
 import { HomeScreen } from "@/components/screens/home-screen";
 import { ProfileScreen } from "@/components/screens/profile-screen";
 import { GlobalSearch } from "@/components/search/global-search";
@@ -16,6 +17,7 @@ import { StoreProvider, useStore } from "@/lib/store";
 const tabs: TabItem[] = [
   { id: "ai-meals", title: "AI Meals", icon: Sparkles, content: <AiMealsScreen /> },
   { id: "home", title: "Home", icon: House, content: <HomeScreen /> },
+  { id: "day", title: "Day", icon: Sunrise, content: <DayScreen /> },
   { id: "profile", title: "Profile", icon: UserRound, content: <ProfileScreen /> },
 ];
 

@@ -3,7 +3,7 @@
 /**
  * Bottom tab bar with a sliding indicator and sliding screens.
  * Adapted from Smooth Tab by @dorianbaffier (kokonutui.com, MIT):
- * 3 equal columns, full width, monochrome, and full-height screens that stay
+ * equal columns (one per tab), full width, monochrome, and full-height screens that stay
  * mounted once visited (so scroll position and typed input survive tab switches).
  * Only transform/opacity are animated.
  */
@@ -84,10 +84,16 @@ export default function SmoothTab({ items, selected, onSelect }: SmoothTabProps)
 
       {/* Bottom toolbar */}
       <nav className="pb-safe shrink-0 border-t border-line bg-bg">
-        <div role="tablist" aria-label="Main" className="relative grid grid-cols-3 p-1.5">
+        <div
+          role="tablist"
+          aria-label="Main"
+          className="relative grid p-1.5"
+          style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
+        >
           <div aria-hidden className="pointer-events-none absolute inset-1.5">
             <motion.div
-              className="h-full w-1/3 rounded-xl bg-surface-2"
+              className="h-full rounded-xl bg-surface-2"
+              style={{ width: `${100 / items.length}%` }}
               initial={false}
               animate={{ x: `${index * 100}%` }}
               transition={spring}
