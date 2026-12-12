@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useAppNav } from "@/components/app-context";
 import { PantryEditor } from "@/components/pantry-editor";
+import { GoogleHealthSection } from "@/components/profile/google-health-section";
 import { Insights, MonthlySummary, useDays } from "@/components/profile/insights";
 import {
   CreatineSection,
@@ -47,6 +48,7 @@ export function ProfileScreen() {
       </Section>
       <CreatineSection />
       <NotificationsSection />
+      <GoogleHealthSection active={active} />
 
       <Section id="insights" title="Insights">
         <div className="space-y-6">

@@ -28,6 +28,7 @@ All of them are listed with explanations in `.env.example`. Put them in `.env.lo
 | `ADMIN_EMAIL` | Your own email (shows the Usage and cost view) |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | `npx web-push generate-vapid-keys` |
 | `CRON_SECRET` | Any long random string |
+| `GOOGLE_HEALTH_CLIENT_ID`, `GOOGLE_HEALTH_CLIENT_SECRET` | Google Cloud → Credentials → your Google Health Web client (keep the secret private) |
 
 Never commit `.env.local`. It is git-ignored.
 
