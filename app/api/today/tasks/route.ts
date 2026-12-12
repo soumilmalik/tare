@@ -1,4 +1,5 @@
-import { isTasksOwner, loadTasks, setTaskDone, tasksConfigured, TasksError } from "@/lib/notion-tasks";
+import { canUseDayTab } from "@/lib/day-access";
+import { loadTasks, setTaskDone, tasksConfigured, TasksError } from "@/lib/notion-tasks";
 import { createClient } from "@/lib/supabase/server";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -16,11 +17,11 @@ function fail(e: unknown) {
   return Response.json({ error: (e as Error).message || "Couldn't reach Notion." }, { status });
 }
 
-/** Today's and yesterday's Notion tasks, for the app owner only. */
+/** Today's and yesterday's Notion tasks, only for accounts allowed the Day tab. */
 export async function GET(request: Request) {
   try {
     const email = await ownerEmail();
-    if (!isTasksOwner(email)) return Response.json({ enabled: false });
+    if (!canUseDayTab(email)) return Response.json({ enabled: false });
     if (!tasksConfigured()) return Response.json({ enabled: true, configured: false });
     const url = new URL(request.url);
     const today = url.searchParams.get("today") ?? "";
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const email = await ownerEmail();
-    if (!isTasksOwner(email) || !tasksConfigured()) return Response.json({ error: "Not allowed" }, { status: 403 });
+    if (!canUseDayTab(email) || !tasksConfigured()) return Response.json({ error: "Not allowed" }, { status: 403 });
     const body = (await request.json().catch(() => ({}))) as { id?: string; done?: boolean };
     if (!body.id || !PAGE_ID.test(body.id) || typeof body.done !== "boolean") {
       return Response.json({ error: "Bad request." }, { status: 400 });

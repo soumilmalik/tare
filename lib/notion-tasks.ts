@@ -29,12 +29,6 @@ export class TasksError extends Error {
   }
 }
 
-/** Only the owner (NOTION_TASKS_EMAIL, else ADMIN_EMAIL) sees Notion tasks. */
-export function isTasksOwner(email: string) {
-  const owner = (process.env.NOTION_TASKS_EMAIL || process.env.ADMIN_EMAIL || "").toLowerCase();
-  return Boolean(owner) && email.toLowerCase() === owner;
-}
-
 export function tasksConfigured() {
   return Boolean(process.env.NOTION_TOKEN && process.env.NOTION_TASKS_DATA_SOURCE_ID);
 }
