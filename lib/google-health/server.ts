@@ -153,13 +153,36 @@ async function api<T>(token: string, path: string, init?: RequestInit): Promise<
   return data as T;
 }
 
+/** Every page of a list or reconcile call (at most 8 pages). */
+async function listAll(token: string, path: string): Promise<DataPoint[]> {
+  const out: DataPoint[] = [];
+  let pageToken: string | undefined;
+  for (let i = 0; i < 8; i++) {
+    const res = await api<ListResponse>(token, pageToken ? `${path}&pageToken=${encodeURIComponent(pageToken)}` : path);
+    out.push(...(res.dataPoints ?? []));
+    if (!res.nextPageToken) break;
+    pageToken = res.nextPageToken;
+  }
+  return out;
+}
+
 // --- Shapes (only the fields we read) -------------------------------------------
 
 type GDate = { year: number; month: number; day: number };
 type CivilDateTime = { date: GDate };
-type Interval = { startTime?: string; endTime?: string; civilStartTime?: CivilDateTime; civilEndTime?: CivilDateTime };
+type Interval = {
+  startTime?: string;
+  startUtcOffset?: string;
+  endTime?: string;
+  endUtcOffset?: string;
+  // Output-only and often missing from list and reconcile responses.
+  civilStartTime?: CivilDateTime;
+  civilEndTime?: CivilDateTime;
+};
 type DataPoint = {
-  name: string;
+  name?: string;
+  /** reconcile responses name the point here instead of `name`. */
+  dataPointName?: string;
   sleep?: {
     interval: Interval;
     metadata?: { mainSleep?: boolean };
@@ -194,6 +217,21 @@ const firstNumber = (o?: Record<string, unknown>) => {
   }
   return null;
 };
+/**
+ * The local calendar date of a session edge. Uses the civil time when Google
+ * sends it; otherwise the UTC time shifted by its UTC offset ("19800s"), and
+ * as a last resort the profile's time zone.
+ */
+function localDay(civil: CivilDateTime | undefined, utc: string | undefined, offset: string | undefined, tz: string) {
+  const fromCivil = iso(civil?.date);
+  if (fromCivil) return fromCivil;
+  if (!utc) return null;
+  const ms = Date.parse(utc);
+  if (!Number.isFinite(ms)) return null;
+  const secs = offset ? parseFloat(offset) : NaN;
+  if (Number.isFinite(secs)) return new Date(ms + secs * 1000).toISOString().slice(0, 10);
+  return logicalDate(new Date(ms), tz, 0);
+}
 const durationMinutes = (d?: string) => (d ? Math.round((parseFloat(d) / 60) * 10) / 10 : null);
 
 type DayRow = {
@@ -233,12 +271,13 @@ export async function syncUser(userId: string, days = 3) {
 
   // Sleep — counted on the day you woke up; the main sleep wins over naps.
   try {
+    // reconcile merges overlapping records from several sources (Google's advice for sleep).
     const filter = `sleep.interval.civil_end_time >= "${start}" AND sleep.interval.civil_end_time < "${endExclusive}"`;
-    const res = await api<ListResponse>(token, `sleep/dataPoints?pageSize=25&filter=${encodeURIComponent(filter)}`);
+    const points = await listAll(token, `sleep/dataPoints:reconcile?pageSize=25&filter=${encodeURIComponent(filter)}`);
     const best = new Map<string, NonNullable<DataPoint["sleep"]>>();
-    for (const p of res.dataPoints ?? []) {
+    for (const p of points) {
       const s = p.sleep;
-      const day = iso(s?.interval.civilEndTime?.date);
+      const day = s ? localDay(s.interval.civilEndTime, s.interval.endTime, s.interval.endUtcOffset, tz) : null;
       if (!s || !day) continue;
       const prev = best.get(day);
       const mins = num(s.summary?.minutesAsleep) ?? 0;
@@ -258,6 +297,10 @@ export async function syncUser(userId: string, days = 3) {
         sleep_end: s.interval.endTime ?? null,
       });
     }
+    const sleeps = points.filter((p) => p.sleep).length;
+    // Kept in last_error (not shown in the app) so an empty sync can be told apart from a parsing bug.
+    if (!sleeps) problems.push("sleep: Google returned no records for these days");
+    else if (!best.size) problems.push(`sleep: ${sleeps} records came back but none had a readable date`);
   } catch (e) {
     problems.push(`sleep: ${(e as Error).message}`);
   }
@@ -301,15 +344,16 @@ export async function syncUser(userId: string, days = 3) {
   // Workouts.
   const workouts: Record<string, unknown>[] = [];
   try {
-    const filter = `exercise.interval.civil_start_time >= "${start}"`;
-    const res = await api<ListResponse>(token, `exercise/dataPoints?pageSize=25&filter=${encodeURIComponent(filter)}`);
-    for (const p of res.dataPoints ?? []) {
+    const filter = `exercise.interval.civil_start_time >= "${start}" AND exercise.interval.civil_start_time < "${endExclusive}"`;
+    const points = await listAll(token, `exercise/dataPoints:reconcile?pageSize=25&filter=${encodeURIComponent(filter)}`);
+    for (const p of points) {
       const ex = p.exercise;
-      const day = iso(ex?.interval.civilStartTime?.date);
-      if (!ex || !day || !ex.interval.startTime) continue;
+      const day = ex ? localDay(ex.interval.civilStartTime, ex.interval.startTime, ex.interval.startUtcOffset, tz) : null;
+      const id = p.name ?? p.dataPointName ?? (ex?.interval.startTime ? `exercise-${ex.interval.startTime}` : null);
+      if (!ex || !day || !ex.interval.startTime || !id) continue;
       workouts.push({
         user_id: userId,
-        id: p.name,
+        id,
         day,
         start_time: ex.interval.startTime,
         end_time: ex.interval.endTime ?? null,
@@ -320,6 +364,7 @@ export async function syncUser(userId: string, days = 3) {
         synced_at: new Date().toISOString(),
       });
     }
+    if (!points.some((p) => p.exercise)) problems.push("workouts: Google returned none for these days");
   } catch (e) {
     problems.push(`workouts: ${(e as Error).message}`);
   }
