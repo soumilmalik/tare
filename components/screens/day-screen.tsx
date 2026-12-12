@@ -1,10 +1,11 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, Moon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useAppNav } from "@/components/app-context";
 import { Section } from "@/components/profile/sections";
 import { DEFAULT_TZ, formatLongDate } from "@/lib/dates";
+import { sleepScore } from "@/lib/sleep-score";
 import { useStore } from "@/lib/store";
 import { createClient } from "@/lib/supabase/client";
 import type { DailySummary } from "@/lib/types";
@@ -31,6 +32,7 @@ type Health = {
   sleep_minutes: number | null;
   sleep_deep_minutes: number | null;
   sleep_rem_minutes: number | null;
+  sleep_awake_minutes: number | null;
   sleep_start: string | null;
   sleep_end: string | null;
   resting_hr: number | null;
@@ -55,6 +57,10 @@ const shortDay = (iso: string) =>
     new Date(`${iso}T00:00:00Z`),
   );
 const prettyType = (t: string | null) => (t ? t.toLowerCase().replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Workout");
+const greeting = (tz: string) => {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: tz }).format(new Date()));
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+};
 const PRIORITY_RANK: Record<string, number> = { P1: 0, P2: 1, P3: 2 };
 
 async function fetchTasks(today: string, yesterday: string): Promise<TasksState> {
@@ -74,7 +80,7 @@ async function fetchData(today: string): Promise<Data> {
     fetchTasks(today, yesterday),
     supabase
       .from("health_daily")
-      .select("day, sleep_minutes, sleep_deep_minutes, sleep_rem_minutes, sleep_start, sleep_end, resting_hr, steps")
+      .select("day, sleep_minutes, sleep_deep_minutes, sleep_rem_minutes, sleep_awake_minutes, sleep_start, sleep_end, resting_hr, steps")
       .gte("day", yesterday)
       .lte("day", today)
       .order("day", { ascending: false }),
@@ -103,7 +109,76 @@ function Tile({ label, value, sub }: { label: string; value: React.ReactNode; su
   );
 }
 
-/** "Day" tab: today's tasks first, then yesterday at a glance (tasks, sleep, food). */
+/** A thin progress ring. Animates in once data arrives (CSS transition, 700 ms ease-out). */
+function Ring({ value, size = 168, stroke = 6, children }: { value: number; size?: number; stroke?: number; children?: React.ReactNode }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setShown(value));
+    return () => cancelAnimationFrame(id);
+  }, [value]);
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const ticks = Array.from({ length: 60 }, (_, i) => i);
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <svg viewBox={`0 0 ${size} ${size}`} className="size-full -rotate-90" aria-hidden>
+        {ticks.map((i) => {
+          const a = (i / 60) * 2 * Math.PI;
+          const r1 = size / 2 - 1;
+          const r2 = r1 - (i % 5 ? 3 : 6);
+          return (
+            <line
+              key={i}
+              x1={size / 2 + r1 * Math.cos(a)}
+              y1={size / 2 + r1 * Math.sin(a)}
+              x2={size / 2 + r2 * Math.cos(a)}
+              y2={size / 2 + r2 * Math.sin(a)}
+              stroke="var(--text-3)"
+              strokeOpacity={i % 5 ? 0.5 : 1}
+            />
+          );
+        })}
+        <circle cx={size / 2} cy={size / 2} r={r - 10} fill="none" stroke="var(--line)" strokeWidth={stroke} />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r - 10}
+          fill="none"
+          stroke="var(--text-1)"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c - (c * Math.max(0, Math.min(100, shown))) / 100}
+          className="transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">{children}</div>
+    </div>
+  );
+}
+
+function MiniBar({ label, value, target, unit }: { label: string; value: number; target: number | null; unit: string }) {
+  const pct = target ? Math.min(100, (value / target) * 100) : 0;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-2 text-xs text-text-3">
+        <span>{label}</span>
+        <span className="tabular-nums">
+          <span className="text-sm font-medium text-text-1">{value.toLocaleString("en-IN")}</span>
+          {target ? ` / ${target.toLocaleString("en-IN")}` : ""} {unit}
+        </span>
+      </div>
+      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-2">
+        <div
+          className="h-full rounded-full bg-text-1 transition-[width] duration-700 ease-out motion-reduce:transition-none"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** "Day" tab: last night's sleep score, today's tasks, then yesterday at a glance. */
 export function DayScreen() {
   const store = useStore();
   const { tab, goTo } = useAppNav();
@@ -157,18 +232,92 @@ export function DayScreen() {
         (PRIORITY_RANK[a.priority ?? ""] ?? 3) - (PRIORITY_RANK[b.priority ?? ""] ?? 3) ||
         (a.due ?? "").localeCompare(b.due ?? ""),
     );
+  const openCount = todayList.filter((t) => !t.done).length;
+  const doneCount = todayList.length - openCount;
   const yTasks = tasks.filter((t) => t.due === yesterday);
   const yDone = yTasks.filter((t) => t.done).length;
 
-  const night = data?.health.find((h) => h.sleep_minutes != null) ?? null;
+  const night = data?.health.find((h) => h.sleep_minutes != null && h.sleep_minutes > 0) ?? null;
   const yHealth = data?.health.find((h) => h.day === yesterday) ?? null;
+  const score = night
+    ? sleepScore({
+        minutes: night.sleep_minutes,
+        deep: night.sleep_deep_minutes,
+        rem: night.sleep_rem_minutes,
+        awake: night.sleep_awake_minutes,
+        restingHr: night.resting_hr,
+      })
+    : null;
   const p = store.profile;
   const food = data?.yesterdayFood;
+  const firstName = p?.name?.split(" ")[0];
 
   return (
-    <Screen title="Day" subtitle={formatLongDate(today)}>
+    <Screen title={`${greeting(tz)}${firstName ? `, ${firstName}` : ""}`} subtitle={formatLongDate(today)}>
+      {/* Hero: last night's sleep */}
+      <section className="mt-6 overflow-hidden rounded-3xl border border-line bg-linear-to-b from-surface-2 to-surface p-5">
+        {score && night ? (
+          <div className="flex items-center gap-5">
+            <Ring value={score.score} size={148}>
+              <div className="text-5xl font-semibold tracking-tight tabular-nums">{score.score}</div>
+              <div className="mt-0.5 text-xs text-text-2">{score.rating}</div>
+            </Ring>
+            <div className="min-w-0 flex-1 space-y-3">
+              <div>
+                <div className="text-xs text-text-3">{night.day === today ? "Last night" : `Sleep, ${shortDay(night.day)}`}</div>
+                <div className="text-2xl font-semibold tabular-nums">{hm(night.sleep_minutes)}</div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs text-text-3">
+                <div>
+                  Bed
+                  <div className="text-sm font-medium text-text-1">{time(night.sleep_start)}</div>
+                </div>
+                <div>
+                  Woke
+                  <div className="text-sm font-medium text-text-1">{time(night.sleep_end)}</div>
+                </div>
+                <div>
+                  Deep + REM
+                  <div className="text-sm font-medium text-text-1">{Math.round(score.restorativeShare * 100)}%</div>
+                </div>
+                <div>
+                  Resting HR
+                  <div className="text-sm font-medium text-text-1">{night.resting_hr ?? "–"}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => goTo("profile", "google-health")}
+            className="flex w-full items-center gap-5 text-left"
+          >
+            <Ring value={0} size={124}>
+              <Moon className="size-6 text-text-2" />
+            </Ring>
+            <div className="min-w-0">
+              <div className="text-lg font-semibold">Sleep score</div>
+              <p className="mt-1 text-sm text-text-2">
+                {data ? "Connect Google Health to see last night's sleep here." : "Loading last night…"}
+              </p>
+              {data && <span className="mt-2 inline-block text-sm text-text-1 underline underline-offset-4">Connect</span>}
+            </div>
+          </button>
+        )}
+      </section>
+
       {data?.tasks.kind !== "hidden" && (
-        <Section title="Today">
+        <Section
+          title="Today"
+          action={
+            data?.tasks.kind === "ready" && todayList.length > 0 ? (
+              <span className="text-xs text-text-3 tabular-nums">
+                {doneCount}/{todayList.length} done
+              </span>
+            ) : undefined
+          }
+        >
           {!data || data.tasks.kind === "loading" ? (
             <p className="text-sm text-text-3">Loading…</p>
           ) : data.tasks.kind === "setup" ? (
@@ -180,7 +329,7 @@ export function DayScreen() {
           ) : todayList.length === 0 ? (
             <p className="text-sm text-text-2">Nothing due today.</p>
           ) : (
-            <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
+            <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
               {todayList.map((t) => {
                 const carried = !t.routine && t.due !== null && t.due < today;
                 return (
@@ -190,11 +339,11 @@ export function DayScreen() {
                       onClick={() => toggle(t)}
                       disabled={busy === t.id}
                       aria-pressed={t.done}
-                      className="flex min-h-12 w-full items-center gap-3 px-3 py-2.5 text-left active:bg-surface-2"
+                      className="flex min-h-12 w-full items-center gap-3 px-3 py-2.5 text-left transition-colors active:bg-surface-2"
                     >
                       <span
                         className={cn(
-                          "flex size-5 shrink-0 items-center justify-center rounded-full border",
+                          "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors duration-200",
                           t.done ? "border-text-1 bg-text-1 text-bg" : "border-text-3",
                         )}
                       >
@@ -202,9 +351,20 @@ export function DayScreen() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className={cn("block text-sm", t.done && "text-text-3 line-through")}>{t.title}</span>
-                        {carried && <span className="block text-xs text-text-3">Carried over from {shortDay(t.due!)}</span>}
+                        <span className="block text-xs text-text-3">
+                          {[carried ? `From ${shortDay(t.due!)}` : t.routine ? "Daily" : null, t.area].filter(Boolean).join(" · ")}
+                        </span>
                       </span>
-                      {t.priority && <span className="shrink-0 text-xs text-text-3">{t.priority}</span>}
+                      {t.priority && (
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] tabular-nums",
+                            t.priority === "P1" ? "border-text-1 text-text-1" : "border-line text-text-3",
+                          )}
+                        >
+                          {t.priority}
+                        </span>
+                      )}
                     </button>
                   </li>
                 );
@@ -215,7 +375,19 @@ export function DayScreen() {
       )}
 
       <Section title="Yesterday">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-2xl border border-line bg-surface p-4">
+          {food ? (
+            <div className="space-y-3">
+              <MiniBar label="Calories" value={food.kcal} target={p?.target_kcal ?? null} unit="kcal" />
+              <MiniBar label="Protein" value={Math.round(Number(food.protein_g))} target={p?.target_protein_g ?? null} unit="g" />
+              <MiniBar label="Water" value={food.water_ml} target={p?.target_water_ml ?? null} unit="ml" />
+            </div>
+          ) : (
+            <p className="text-sm text-text-2">No food logged yesterday.</p>
+          )}
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-3">
           {data?.tasks.kind === "ready" && (
             <Tile
               label="Tasks"
@@ -223,20 +395,23 @@ export function DayScreen() {
               sub={yTasks.length ? `${yTasks.length - yDone} left` : "None were due"}
             />
           )}
-          {night ? (
-            <Tile
-              label={night.day === today ? "Last night's sleep" : `Sleep, ${shortDay(night.day)}`}
-              value={hm(night.sleep_minutes)}
-              sub={`${time(night.sleep_start)} to ${time(night.sleep_end)}`}
-            />
-          ) : (
-            <button type="button" onClick={() => goTo("profile", "google-health")} className="text-left">
-              <Tile label="Sleep" value="–" sub="Connect Google Health" />
-            </button>
-          )}
-          {night && (night.sleep_deep_minutes != null || night.sleep_rem_minutes != null) && (
-            <Tile label="Deep / REM" value={`${hm(night.sleep_deep_minutes)}`} sub={`REM ${hm(night.sleep_rem_minutes)}`} />
-          )}
+          <Tile
+            label="Workout"
+            value={
+              data?.workout && data.workout.day === yesterday
+                ? data.workout.display_name || prettyType(data.workout.exercise_type)
+                : "Rest"
+            }
+            sub={
+              data?.workout && data.workout.day === yesterday
+                ? data.workout.active_minutes != null
+                  ? `${Math.round(Number(data.workout.active_minutes))} min`
+                  : undefined
+                : data?.workout
+                  ? `Last: ${shortDay(data.workout.day)}`
+                  : "None recorded"
+            }
+          />
           {yHealth && (yHealth.steps != null || yHealth.resting_hr != null) && (
             <Tile
               label="Steps"
@@ -245,26 +420,6 @@ export function DayScreen() {
             />
           )}
         </div>
-
-        <p className="mt-4 text-sm text-text-2">
-          {food ? (
-            <>
-              Food: <span className="text-text-1">{food.kcal.toLocaleString("en-IN")}</span>
-              {p?.target_kcal ? ` / ${p.target_kcal.toLocaleString("en-IN")}` : ""} kcal ·{" "}
-              <span className="text-text-1">{Math.round(Number(food.protein_g))} g</span> protein ·{" "}
-              <span className="text-text-1">{(food.water_ml / 1000).toFixed(1)} L</span> water
-            </>
-          ) : (
-            "Food: nothing logged."
-          )}
-        </p>
-        {data?.workout && (
-          <p className="mt-2 text-sm text-text-2">
-            Last workout: {data.workout.display_name || prettyType(data.workout.exercise_type)}
-            {data.workout.active_minutes != null ? `, ${Math.round(Number(data.workout.active_minutes))} min` : ""} ·{" "}
-            {shortDay(data.workout.day)}
-          </p>
-        )}
       </Section>
     </Screen>
   );
