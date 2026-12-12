@@ -29,6 +29,28 @@ const shortDate = (s: string) =>
   new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short" }).format(new Date(s));
 const prettyType = (t: string | null) => (t ? t.toLowerCase().replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Workout");
 
+type HealthData = { status: Status | null; days: Day[]; workouts: Workout[] };
+
+/** Loads connection status plus the latest 7 days and 3 workouts. */
+async function fetchHealth(): Promise<HealthData> {
+  const res = await fetch("/api/google-health/status").catch(() => null);
+  const status = res?.ok ? ((await res.json()) as Status) : null;
+  const supabase = createClient();
+  const [d, w] = await Promise.all([
+    supabase
+      .from("health_daily")
+      .select("day, sleep_minutes, sleep_deep_minutes, sleep_rem_minutes, resting_hr, hrv_ms, steps")
+      .order("day", { ascending: false })
+      .limit(7),
+    supabase
+      .from("health_workouts")
+      .select("id, day, display_name, exercise_type, active_minutes")
+      .order("start_time", { ascending: false })
+      .limit(3),
+  ]);
+  return { status, days: (d.data as Day[]) ?? [], workouts: (w.data as Workout[]) ?? [] };
+}
+
 /** Profile section: connect Google Health (Fitbit) and see the latest sleep, heart and workout data. */
 export function GoogleHealthSection({ active }: { active: boolean }) {
   const { goTo } = useAppNav();
@@ -38,24 +60,10 @@ export function GoogleHealthSection({ active }: { active: boolean }) {
   const [note, setNote] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
 
-  const load = useCallback(async () => {
-    const res = await fetch("/api/google-health/status").catch(() => null);
-    if (res?.ok) setStatus(await res.json());
-    const supabase = createClient();
-    const [d, w] = await Promise.all([
-      supabase
-        .from("health_daily")
-        .select("day, sleep_minutes, sleep_deep_minutes, sleep_rem_minutes, resting_hr, hrv_ms, steps")
-        .order("day", { ascending: false })
-        .limit(7),
-      supabase
-        .from("health_workouts")
-        .select("id, day, display_name, exercise_type, active_minutes")
-        .order("start_time", { ascending: false })
-        .limit(3),
-    ]);
-    setDays((d.data as Day[]) ?? []);
-    setWorkouts((w.data as Workout[]) ?? []);
+  const apply = useCallback((r: HealthData) => {
+    if (r.status) setStatus(r.status);
+    setDays(r.days);
+    setWorkouts(r.workouts);
   }, []);
 
   // Coming back from Google: show the result and jump to this section.
@@ -63,14 +71,24 @@ export function GoogleHealthSection({ active }: { active: boolean }) {
     const params = new URLSearchParams(window.location.search);
     const result = params.get("health");
     if (!result) return;
+    // Browser-only check; run after mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setNote(result === "connected" ? "Connected. Your Fitbit data will now sync every hour." : result);
     window.history.replaceState(null, "", "/");
     goTo("profile", "google-health");
   }, [goTo]);
 
   useEffect(() => {
-    if (active) load();
-  }, [active, load]);
+    if (!active) return;
+    let cancelled = false;
+    void (async () => {
+      const r = await fetchHealth();
+      if (!cancelled) apply(r);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [active, apply]);
 
   async function syncNow() {
     setSyncing(true);
@@ -80,7 +98,7 @@ export function GoogleHealthSection({ active }: { active: boolean }) {
     setSyncing(false);
     if (!res?.ok) setNote(data?.error ?? "Couldn't sync. Try again.");
     else if (data?.problems?.length) setNote("Synced, but some data wasn't available yet.");
-    await load();
+    apply(await fetchHealth());
   }
 
   const latest = days[0];
