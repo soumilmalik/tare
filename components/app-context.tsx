@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 
-export type TabId = "ai-meals" | "home" | "profile";
+export type TabId = "ai-meals" | "home" | "day" | "profile";
 
 export interface AppNav {
   tab: TabId;
