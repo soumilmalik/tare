@@ -10,8 +10,8 @@ export function GET() {
       background_color: "#08080a",
       theme_color: "#08080a",
       icons: [
-        { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-        { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+        { src: "/os/icon-192.png", sizes: "192x192", type: "image/png" },
+        { src: "/os/icon-512.png", sizes: "512x512", type: "image/png" },
       ],
     },
     { headers: { "Content-Type": "application/manifest+json" } },
