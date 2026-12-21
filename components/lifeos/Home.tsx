@@ -7,12 +7,14 @@ const fmt = (n: number) => Math.round(n).toLocaleString("en-IN");
 
 export function Vitals({ m }: { m: HomeModel }) {
   const { day, targets: tg } = m;
-  const strainSegs = segs(21, m.strain, "#5AC8FA").map((s, i) => (i >= m.target && i < m.strain ? { f: 1, c: "#B4E6FF" } : i < m.target && i >= m.strain && Math.abs(i - m.target) < 1 ? { f: 1, c: "rgba(90,200,250,.45)" } : s));
+  // 20 segments of 5 strain each; the segment holding the target is marked.
+  const sv = Math.min(m.strain, 100) / 5, tv = Math.min(m.target, 100) / 5;
+  const strainSegs = segs(20, sv, "#5AC8FA").map((s, i) => (i < sv && i >= tv ? { f: 1, c: "#B4E6FF" } : i >= sv && Math.ceil(tv) - 1 === i ? { f: 1, c: "rgba(90,200,250,.45)" } : s));
   const doneCount = m.tasks.filter((t) => t.done).length;
   const n = m.night;
   const tiles = [
     { label: "RECOVERY", lc: "#FFC874", v: m.rec != null ? String(m.rec) : "–", u: "%", sub: m.rec != null ? `${m.recFrom === "last night" ? "Last night" : `From ${m.recFrom}`} · HRV ${m.hrv != null ? Math.round(m.hrv) : "–"} · RHR ${m.rhr ?? "–"}` : "Waiting for Fitbit", bar: segs(10, (m.rec ?? 0) / 10, "#FFB547") },
-    { label: "STRAIN", lc: "#7FD4FF", v: m.strain.toFixed(1), u: `/ ${m.target}`, sub: m.strain > m.target ? "Past target · keep it easy" : m.planLabel ? `${m.planLabel}` : `${m.mins} active min`, bar: strainSegs },
+    { label: "STRAIN", lc: "#7FD4FF", v: String(m.strain), u: `/ ${m.target}`, sub: m.advice.headline, bar: strainSegs },
     { label: "KCAL", lc: "#B9F08E", v: fmt(day.kcal), u: `/ ${fmt(tg.kcal)}`, sub: day.kcal >= tg.kcal ? `+${fmt(day.kcal - tg.kcal)} over · good for the bulk` : `${fmt(tg.kcal - day.kcal)} to go`, bar: segs(10, (day.kcal / tg.kcal) * 10, "#9BE564") },
     { label: "PROTEIN", lc: "#FFC874", v: String(Math.round(day.protein)), u: `g / ${tg.protein}`, sub: m.proteinStreak >= 2 ? `${m.proteinStreak} days in a row` : day.protein >= tg.protein ? "Target hit" : `${Math.round(tg.protein - day.protein)} g to go`, bar: segs(10, (day.protein / tg.protein) * 10, "#FFB547") },
     { label: "SLEEP", lc: "#FF9FC8", v: n ? hm(n.mins) : "–", u: n?.score != null ? `${n.score}` : "", sub: n ? `Bed ${n.bed ?? "–"} · up ${n.up ?? "–"}` : "No night synced yet", bar: n ? [{ f: n.deep, c: "#7C3AED" }, { f: n.rem, c: "#E0569B" }, { f: n.light, c: "#6B4A6A" }, { f: Math.max(0, 480 - n.mins), c: OFF }] : segs(10, 0, "") },
@@ -20,7 +22,7 @@ export function Vitals({ m }: { m: HomeModel }) {
     { label: "10K RACE", lc: "#FFB39E", v: String(m.daysTo10k), u: "days", sub: "Sun 7 Feb", bar: segs(7, 7 - Math.ceil(m.daysTo10k / 7), "#FF7A59", "rgba(255,122,89,.25)") },
     { label: "POCKET MONEY", lc: "#B9F08E", v: m.money ? `₹${fmt(m.money.pocketLeft)}` : "–", u: "", sub: m.money ? `Spent ₹${fmt(m.money.spentMonth)} this month` : "Notion Money not connected", bar: segs(10, m.money ? Math.min(10, (m.money.pocketLeft / 2500) * 10) : 0, "#9BE564") },
   ];
-  const href = ["/os/body", "/os/body", "/os/body", "/os/body", "/os/body", "#today", "/os/body", "/os/money"];
+  const href = ["/os/recovery", "/os/strain", "/os/body#fuel", "/os/body#fuel", "/os/recovery#sleep", "#today", "/os/body#run", "/os/money"];
   return (
     <section className="vitals" aria-label="Today at a glance">
       {tiles.map((t, i) => (
@@ -84,7 +86,7 @@ export function DayDial({ m }: { m: HomeModel }) {
       <details style={{ fontSize: 12, color: "var(--muted)" }}>
         <summary style={{ minHeight: 28, color: "var(--text-2)" }}>Recovery and strain are our estimate · how</summary>
         <div style={{ lineHeight: 1.55, paddingTop: 4 }}>
-          Recovery: 40% HRV and 30% resting heart rate against your own 7-night average, 30% sleep against 7h 30m. Strain (0–21) grows with active minutes and steps. Target strain is the planned session from Notion, lowered when recovery is under 67% and raised above it. Not Fitbit’s or Bevel’s number.
+          Recovery: 40% HRV and 30% resting heart rate against your own 7-night average, 30% sleep against 7h 30m. Strain (0–100, past 100 on a really hard day) grows with workout minutes, weighted by how hard each kind is, and steps. Target strain is the planned session, lowered when recovery is under 67 and raised above it. Not Fitbit’s or Bevel’s number.
         </div>
       </details>
     </section>
