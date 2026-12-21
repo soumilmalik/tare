@@ -7,9 +7,10 @@ import { useEffect } from "react";
 const LINKS = [
   { href: "/os", label: "HOME" },
   { href: "/os/body", label: "BODY" },
+  { href: "/os/academics", label: "STUDY" },
+  { href: "/os/extra", label: "EXTRA" },
   { href: "/os/money", label: "MONEY" },
   { href: "/os/ideas", label: "IDEAS" },
-  { href: "/os/academics", label: "ACADEMICS" },
 ];
 
 export function TopBar() {
@@ -18,6 +19,9 @@ export function TopBar() {
     <header className="topbar">
       <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
         <span style={{ color: "var(--text)", fontWeight: 500, letterSpacing: ".3em" }}>LIFE/OS</span>
+        <Link href="/os/wallpaper" className={path === "/os/wallpaper" ? "on" : ""} style={{ textDecoration: "none", color: path === "/os/wallpaper" ? "var(--text)" : "var(--dim)", padding: "10px 0" }}>
+          WALLPAPER
+        </Link>
       </div>
       <nav className="nav" aria-label="Sections">
         {LINKS.map((l) => (
@@ -44,6 +48,8 @@ const ICONS: Record<string, React.ReactNode> = {
       <path d="M13 10.5h2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </>
   ),
+  "/os/academics": <path d="M2 7l8-4 8 4-8 4zM5 8.5v4.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V8.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />,
+  "/os/extra": <path d="M10 2.5l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 7.8l5-.7z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />,
   "/os/ideas": <path d="M10 2.5a5.5 5.5 0 0 0-3 10.1V15h6v-2.4A5.5 5.5 0 0 0 10 2.5zM8 17.5h4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />,
 };
 
@@ -51,7 +57,7 @@ export function TabBar() {
   const path = usePathname();
   return (
     <nav className="tabbar" aria-label="Sections">
-      {LINKS.slice(0, 4).map((l) => (
+      {LINKS.map((l) => (
         <Link key={l.href} href={l.href} className={path === l.href ? "on" : ""} aria-current={path === l.href ? "page" : undefined}>
           <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">{ICONS[l.href]}</svg>
           {l.label}

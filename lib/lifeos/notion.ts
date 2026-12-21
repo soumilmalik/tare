@@ -26,6 +26,24 @@ export function notionConfigured() {
   return Boolean(process.env.NOTION_TOKEN);
 }
 
+export type NotionHealth = "ok" | "no-token" | "bad-token" | "not-shared" | "error";
+let health: { at: number; v: NotionHealth } | null = null;
+
+/** Checks once a minute whether Life OS can read the Tasks database, so pages can say why Notion data is missing. */
+export async function notionHealth(): Promise<NotionHealth> {
+  if (!process.env.NOTION_TOKEN) return "no-token";
+  if (health && Date.now() - health.at < 60_000) return health.v;
+  let v: NotionHealth = "ok";
+  try {
+    await notion(`data_sources/${DS.tasks}/query`, { method: "POST", body: JSON.stringify({ page_size: 1 }) });
+  } catch (e) {
+    const s = e instanceof NotionError ? e.status : 0;
+    v = s === 404 ? "not-shared" : s === 401 ? "bad-token" : "error";
+  }
+  health = { at: Date.now(), v };
+  return v;
+}
+
 async function notion<T>(path: string, init: RequestInit): Promise<T> {
   if (!process.env.NOTION_TOKEN) throw new NotionError("NOTION_TOKEN is not set", 503);
   const res = await fetch(`${NOTION}/${path}`, {
@@ -40,7 +58,7 @@ async function notion<T>(path: string, init: RequestInit): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = (data as { message?: string }).message ?? `HTTP ${res.status}`;
-    throw new NotionError(`Notion: ${msg}`, res.status === 404 ? 404 : 502);
+    throw new NotionError(`Notion: ${msg}`, res.status === 404 || res.status === 401 ? res.status : 502);
   }
   return data as T;
 }

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Big_Shoulders, Geist, Geist_Mono } from "next/font/google";
 import { redirect } from "next/navigation";
 import { AutoRefresh, TabBar, TopBar } from "@/components/lifeos/Chrome";
+import { NotionNotice } from "@/components/lifeos/NotionNotice";
 import { isAllowed } from "@/lib/lifeos/access";
 import { createClient } from "@/lib/supabase/server";
 import "./lifeos.css";
@@ -14,6 +15,12 @@ export const metadata: Metadata = {
   title: "Life OS",
   description: "Soumil's life at a glance.",
   manifest: "/os/manifest.webmanifest",
+  // Set here (not as icon files) so /os shows his portrait in the tab instead of Tare's icon; ?v busts the browser's favicon cache.
+  icons: {
+    icon: [{ url: "/os/icon-192.png?v=2", sizes: "192x192", type: "image/png" }],
+    shortcut: "/os/icon-192.png?v=2",
+    apple: [{ url: "/os/icon-512.png?v=2", sizes: "512x512" }],
+  },
   appleWebApp: { capable: true, title: "Life OS", statusBarStyle: "black" },
 };
 
@@ -32,6 +39,7 @@ export default async function LifeOsLayout({ children }: { children: React.React
     <div className={`los ${geist.variable} ${mono.variable} ${display.variable}`}>
       <div className="wrap">
         <TopBar />
+        <NotionNotice />
         {children}
       </div>
       <TabBar />

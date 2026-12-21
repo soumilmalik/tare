@@ -1,7 +1,10 @@
 import withSerwistInit from "@serwist/next";
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {};
+const nextConfig: NextConfig = {
+  // The Life OS wallpaper reads its fonts from disk, so ship them with that route.
+  outputFileTracingIncludes: { "/api/os/wallpaper": ["./assets/fonts/*.woff"] },
+};
 
 const withSerwist = withSerwistInit({
   swSrc: "app/sw.ts",
