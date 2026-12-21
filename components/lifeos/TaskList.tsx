@@ -9,7 +9,7 @@ const AREA: Record<string, string> = { Health: "#6EE7A0", Academics: "#6FA8FF", 
  * Today's Notion tasks. Ticking here writes to Notion straight away; ticks made
  * in Notion show up here within about 15 seconds (and instantly on refocus).
  */
-export function TaskList({ initial, today, from, to, filter = "today", compact = false }: { initial: Task[]; today: string; from: string; to: string; filter?: "today" | "health"; compact?: boolean }) {
+export function TaskList({ initial, today, from, to, filter = "today", area, compact = false }: { initial: Task[]; today: string; from: string; to: string; filter?: "today" | "health" | "area"; area?: string; compact?: boolean }) {
   const [tasks, setTasks] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef(new Set<string>());
@@ -51,6 +51,10 @@ export function TaskList({ initial, today, from, to, filter = "today", compact =
   const shown =
     filter === "health"
       ? tasks.filter((t) => t.area === "Health" && t.routine && t.due && t.due >= from && t.due <= to).sort((a, b) => (a.due! < b.due! ? -1 : 1))
+      : filter === "area"
+      ? tasks
+          .filter((t) => t.area === area && t.due != null && ((t.due >= from && t.due <= to) || (!t.done && !t.routine && t.due < today)))
+          .sort((a, b) => (a.due! < b.due! ? -1 : a.due! > b.due! ? 1 : 0))
       : tasks
           .filter((t) => t.due === today || (!t.done && !t.routine && t.due != null && t.due < today))
           .sort((a, b) => Number(a.due !== today) - Number(b.due !== today) || (a.priority ?? "P9").localeCompare(b.priority ?? "P9"));
@@ -67,7 +71,7 @@ export function TaskList({ initial, today, from, to, filter = "today", compact =
       {list.length === 0 && <p className="sub" style={{ padding: "6px 10px", margin: 0 }}>Nothing due. Add tasks in Notion or tell Claude.</p>}
       {list.map((t) => {
         const late = t.due != null && t.due < today && !t.routine;
-        const tag = late ? `+${Math.round((Date.parse(today) - Date.parse(t.due!)) / 86400000)}D` : filter === "health" ? t.due!.slice(8) + "/" + t.due!.slice(5, 7) : t.priority ?? "";
+        const tag = late ? `+${Math.round((Date.parse(today) - Date.parse(t.due!)) / 86400000)}D` : filter !== "today" ? `${t.priority ? t.priority + " · " : ""}${Number(t.due!.slice(8))}/${Number(t.due!.slice(5, 7))}` : t.priority ?? "";
         return (
           <button key={t.id} className="task" onClick={() => toggle(t)} aria-pressed={t.done}>
             <span className={`box ${t.done ? "on" : ""}`}>
