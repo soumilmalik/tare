@@ -1,14 +1,14 @@
 import type { HealthDay, TareData, Workout } from "@/lib/lifeos/tare";
 import type { Task } from "@/lib/lifeos/notion";
+import { sessionOn, strainOf, targetFor, todayAdvice } from "@/lib/lifeos/training";
 import { addDays, dayMonth, dayName, daysBetween, dow, hm, istClock, istHour } from "@/lib/lifeos/time";
 
 /**
  * Our own recovery and strain estimates (not Fitbit's or Bevel's):
  * - Recovery 0–100: 40% HRV and 30% resting HR against your own average of the
  *   7 nights before, 30% sleep against 7h 30m.
- * - Strain 0–21: rises with active workout minutes and steps, flattening out
- *   near the top like other strain scales.
- * - Target strain: the planned session's usual strain, nudged by recovery.
+ * - Strain 0–100, past 100 on a really hard day: see training.ts.
+ * - Target strain: the planned session's usual strain, moved by recovery.
  */
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
@@ -29,25 +29,6 @@ export function recoveryAt(health: HealthDay[], i: number): number | null {
 
 export function activeMinutes(workouts: Workout[], day: string) {
   return workouts.filter((w) => w.day === day).reduce((a, w) => a + w.minutes, 0);
-}
-
-export function strainFor(minutes: number, steps: number | null) {
-  const load = minutes + ((steps ?? 0) / 1000) * 1.5;
-  return Math.round(21 * (1 - Math.exp(-load / 60)) * 10) / 10;
-}
-
-export function planFor(tasks: Task[], day: string) {
-  const s = tasks.find((t) => t.routine && t.area === "Health" && t.due === day);
-  if (!s) return { label: null as string | null, base: 10 };
-  const n = s.title.toLowerCase();
-  const base = /interval/.test(n) ? 14 : /long|5k|10k|race/.test(n) ? 13 : /rest|walk/.test(n) ? 6 : /leg/.test(n) ? 13 : 12;
-  return { label: s.title, base };
-}
-
-export function targetStrain(base: number, rec: number | null) {
-  if (rec == null) return base;
-  const t = rec >= 67 ? base + 2 : rec >= 34 ? base - 1.5 : base - 4;
-  return Math.round(clamp(t, 4, 21) * 10) / 10;
 }
 
 export function sleepScore(h: HealthDay, baseRhr: number | null) {
@@ -83,10 +64,11 @@ export function buildHome(t: TareData, tasks: Task[], today: string, foodToday: 
 
   const todayHealth = health.find((h) => h.day === today) ?? null;
   const mins = activeMinutes(t.workouts, today);
-  const strain = strainFor(mins, todayHealth?.steps ?? null);
-  const plan = planFor(tasks, today);
-  const tomorrowPlan = planFor(tasks, addDays(today, 1));
-  const target = targetStrain(plan.base, rec);
+  const strain = strainOf(t.workouts, today, todayHealth?.steps ?? null);
+  const plan = sessionOn(tasks, today);
+  const tomorrowPlan = sessionOn(tasks, addDays(today, 1));
+  const target = targetFor(plan.kind, rec);
+  const advice = todayAdvice(plan, rec, strain, target);
 
   const day = t.days.find((d) => d.date === foodToday) ?? { date: foodToday, kcal: 0, protein: 0, water: 0 };
 
@@ -152,6 +134,7 @@ export function buildHome(t: TareData, tasks: Task[], today: string, foodToday: 
     steps: todayHealth?.steps ?? null,
     planLabel: plan.label,
     tomorrow: tomorrowPlan.label,
+    advice,
     day,
     targets: t.targets,
     proteinStreak,

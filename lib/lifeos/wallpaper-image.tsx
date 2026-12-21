@@ -50,7 +50,7 @@ export async function wallpaperImage(m: HomeModel, today: string, now: Date) {
           </div>
           <div style={{ display: "flex", flexDirection: "column", flex: 1, padding: "34px 40px", borderRadius: 36, background: "#0e0e12", border: "1px solid rgba(255,255,255,0.08)" }}>
             <span style={label}>TARGET STRAIN</span>
-            <span style={{ fontFamily: "Display", fontSize: 220, lineHeight: 0.95 }}>{m.target.toFixed(1)}</span>
+            <span style={{ fontFamily: "Display", fontSize: 220, lineHeight: 0.95 }}>{m.target}</span>
             <span style={{ ...label, fontSize: 26, letterSpacing: 3 }}>{(m.planLabel ?? "No session planned").toUpperCase()}</span>
           </div>
         </div>

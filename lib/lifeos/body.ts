@@ -1,5 +1,6 @@
 import type { TareData } from "@/lib/lifeos/tare";
 import { activeMinutes, recoveryAt } from "@/lib/lifeos/metrics";
+import { strainOf } from "@/lib/lifeos/training";
 import { addDays, dayName, daysBetween, hm, istClock } from "@/lib/lifeos/time";
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -56,8 +57,9 @@ export function buildBody(t: TareData, today: string, foodToday: string) {
   const ry = (v: number) => Math.round(170 - (v / 100) * 150);
   const load = lrDates.map((d, i) => {
     const m = activeMinutes(t.workouts, d);
-    const h = m ? Math.max(3, Math.round((Math.min(m, 100) / 100) * 150)) : 0;
-    return { d: String(Number(d.slice(8))), h, y: 170 - h, x: xc(i) - 11, tx: xc(i), m: Math.round(m) };
+    const st = strainOf(t.workouts, d, t.health.find((x) => x.day === d)?.steps ?? null);
+    const h = st ? Math.max(3, Math.round((Math.min(st, 100) / 100) * 150)) : 0;
+    return { d: String(Number(d.slice(8))), h, y: 170 - h, x: xc(i) - 11, tx: xc(i), m: Math.round(m), st };
   });
   let recPath = "";
   let pen = false;

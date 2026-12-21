@@ -57,7 +57,7 @@ export default async function Body() {
           </div>
         </section>
 
-        <section className="card in" style={{ flex: "3 1 260px", display: "flex", flexDirection: "column", gap: 14, animationDelay: ".12s" }}>
+        <section id="fuel" className="card in" style={{ flex: "3 1 260px", display: "flex", flexDirection: "column", gap: 14, animationDelay: ".12s" }}>
           <h2>Today’s fuel</h2>
           {b.fuel.map((f) => (
             <div key={f.n}>
@@ -85,13 +85,13 @@ export default async function Body() {
         <section className="card in" style={{ flex: "7 1 520px", display: "flex", flexWrap: "wrap", gap: 20, animationDelay: ".2s" }}>
           <div style={{ flex: "3 1 420px", minWidth: 0 }}>
             <div className="head">
-              <h2>Load vs recovery</h2>
+              <h2><a href="/os/strain" style={{ color: "inherit", textDecoration: "none" }}>Load vs recovery →</a></h2>
               <div className="mono" style={{ display: "flex", gap: 14, fontSize: 11, color: "var(--text-2)" }}>
-                <span><span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 3, background: "#A78BFA" }} /> ACTIVE MIN</span>
+                <span><span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 3, background: "#A78BFA" }} /> STRAIN</span>
                 <span><span style={{ display: "inline-block", width: 14, height: 3, background: "#FFB547", verticalAlign: "middle" }} /> RECOVERY %</span>
               </div>
             </div>
-            <svg viewBox="0 0 600 205" style={{ width: "100%", height: "auto", marginTop: 8 }} role="img" aria-label="Active minutes as bars and recovery as a line over 14 days">
+            <svg viewBox="0 0 600 205" style={{ width: "100%", height: "auto", marginTop: 8 }} role="img" aria-label="Strain as bars and recovery as a line over 14 days, both out of 100">
               <g stroke="rgba(255,255,255,.07)">
                 <line x1="30" y1="20" x2="590" y2="20" />
                 <line x1="30" y1="95" x2="590" y2="95" />
@@ -133,7 +133,7 @@ export default async function Body() {
       </div>
 
       <div className="row">
-        <section className="card in" style={{ flex: "5 1 360px", display: "flex", flexDirection: "column", gap: 10, animationDelay: ".24s" }}>
+        <section id="run" className="card in" style={{ flex: "5 1 360px", display: "flex", flexDirection: "column", gap: 10, animationDelay: ".24s" }}>
           <div className="head">
             <h2>Road to 10K</h2>
             <span className="display" style={{ fontSize: 30, color: "var(--coral)" }}>{b.daysTo10k} DAYS</span>
