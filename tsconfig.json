@@ -44,6 +44,7 @@
   "exclude": [
     "node_modules",
     "public/sw.js",
-    "reference"
+    "reference",
+    "lifeos"
   ]
 }
