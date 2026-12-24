@@ -4,8 +4,12 @@ export function GET() {
     {
       name: "Life OS",
       short_name: "Life OS",
+      // Its own id so iOS treats it as a separate app from Tare. Scope is the whole
+      // site so a trip through /login (the home-screen app signs in on its own)
+      // stays inside the app and comes back to /os.
+      id: "/os",
       start_url: "/os",
-      scope: "/os",
+      scope: "/",
       display: "standalone",
       background_color: "#08080a",
       theme_color: "#08080a",

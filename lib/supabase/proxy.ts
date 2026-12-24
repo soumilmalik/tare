@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { safeNextPath } from "@/lib/next-path";
 
 // /api/cron authenticates with CRON_SECRET instead of a session, and the Google
 // Health callback with its signed state (it can open outside the app, signed out).
@@ -45,18 +46,18 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
   if (!signedIn && !isPublic) {
-    return redirectKeepingCookies(request, response, "/login");
+    // Remember where they were going (e.g. Life OS at /os), so sign-in brings them back there.
+    const next = path === "/" ? "" : `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
+    return redirectKeepingCookies(request, response, "/login", next);
   }
   if (signedIn && path === "/login") {
-    return redirectKeepingCookies(request, response, "/");
+    return redirectKeepingCookies(request, response, safeNextPath(request.nextUrl.searchParams.get("next")));
   }
   return response;
 }
 
-function redirectKeepingCookies(request: NextRequest, from: NextResponse, to: string) {
-  const url = request.nextUrl.clone();
-  url.pathname = to;
-  url.search = "";
+function redirectKeepingCookies(request: NextRequest, from: NextResponse, to: string, search = "") {
+  const url = new URL(to + search, request.nextUrl.origin);
   const redirect = NextResponse.redirect(url);
   for (const cookie of from.cookies.getAll()) redirect.cookies.set(cookie);
   return redirect;
