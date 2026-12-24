@@ -1,45 +1,179 @@
 import type { HomeModel } from "@/lib/lifeos/metrics";
 import { hm } from "@/lib/lifeos/time";
 
-const OFF = "rgba(255,255,255,.08)";
-const segs = (n: number, filled: number, on: string, off = OFF) => Array.from({ length: n }, (_, i) => ({ f: 1, c: i < filled ? on : off }));
 const fmt = (n: number) => Math.round(n).toLocaleString("en-IN");
+
+const pct = (v: number) => Math.max(0, Math.min(100, v));
+
+/** One continuous meter; a small tick marks the target where there is one. */
+function Bar({ value, color, tick }: { value: number; color: string; tick?: number }) {
+  return (
+    <div className="bar" aria-hidden="true">
+      <div style={{ width: `${pct(value)}%`, background: color }} />
+      {tick != null && <span className="tick" style={{ left: `${pct(tick)}%` }} />}
+    </div>
+  );
+}
+
+function Ring({ value, color }: { value: number; color: string }) {
+  const c = 53.4;
+  return (
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+      <circle cx="11" cy="11" r="8.5" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="3" />
+      <circle cx="11" cy="11" r="8.5" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pct(value) / 100)} transform="rotate(-90 11 11)" />
+    </svg>
+  );
+}
+
+type TileProps = { href: string; label: string; lc: string; v: string; u?: string; sub: string; meter: React.ReactNode; aside?: React.ReactNode; i: number };
+
+function Tile({ href, label, lc, v, u, sub, meter, aside, i }: TileProps) {
+  return (
+    <a href={href} className="vital in" style={{ animationDelay: `${i * 0.04}s` }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 22 }}>
+        <span className="label" style={{ color: lc }}>{label}</span>
+        {aside}
+      </div>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+        <span className="v">{v}</span>
+        {u && <span className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>{u}</span>}
+      </div>
+      {meter}
+      <div className="vsub">{sub}</div>
+    </a>
+  );
+}
 
 export function Vitals({ m }: { m: HomeModel }) {
   const { day, targets: tg } = m;
-  // 20 segments of 5 strain each; the segment holding the target is marked.
-  const sv = Math.min(m.strain, 100) / 5, tv = Math.min(m.target, 100) / 5;
-  const strainSegs = segs(20, sv, "#5AC8FA").map((s, i) => (i < sv && i >= tv ? { f: 1, c: "#B4E6FF" } : i >= sv && Math.ceil(tv) - 1 === i ? { f: 1, c: "rgba(90,200,250,.45)" } : s));
   const doneCount = m.tasks.filter((t) => t.done).length;
   const n = m.night;
-  const tiles = [
-    { label: "RECOVERY", lc: "#FFC874", v: m.rec != null ? String(m.rec) : "–", u: "%", sub: m.rec != null ? `${m.recFrom === "last night" ? "Last night" : `From ${m.recFrom}`} · HRV ${m.hrv != null ? Math.round(m.hrv) : "–"} · RHR ${m.rhr ?? "–"}` : "Waiting for Fitbit", bar: segs(10, (m.rec ?? 0) / 10, "#FFB547") },
-    { label: "STRAIN", lc: "#7FD4FF", v: String(m.strain), u: `/ ${m.target}`, sub: m.advice.headline, bar: strainSegs },
-    { label: "KCAL", lc: "#B9F08E", v: fmt(day.kcal), u: `/ ${fmt(tg.kcal)}`, sub: day.kcal >= tg.kcal ? `+${fmt(day.kcal - tg.kcal)} over · good for the bulk` : `${fmt(tg.kcal - day.kcal)} to go`, bar: segs(10, (day.kcal / tg.kcal) * 10, "#9BE564") },
-    { label: "PROTEIN", lc: "#FFC874", v: String(Math.round(day.protein)), u: `g / ${tg.protein}`, sub: m.proteinStreak >= 2 ? `${m.proteinStreak} days in a row` : day.protein >= tg.protein ? "Target hit" : `${Math.round(tg.protein - day.protein)} g to go`, bar: segs(10, (day.protein / tg.protein) * 10, "#FFB547") },
-    { label: "SLEEP", lc: "#FF9FC8", v: n ? hm(n.mins) : "–", u: n?.score != null ? `${n.score}` : "", sub: n ? `Bed ${n.bed ?? "–"} · up ${n.up ?? "–"}` : "No night synced yet", bar: n ? [{ f: n.deep, c: "#7C3AED" }, { f: n.rem, c: "#E0569B" }, { f: n.light, c: "#6B4A6A" }, { f: Math.max(0, 480 - n.mins), c: OFF }] : segs(10, 0, "") },
-    { label: "TASKS", lc: "#C4B5FD", v: `${doneCount}/${m.tasks.length}`, u: "", sub: m.carried ? `${m.carried} carried over` : "Nothing carried over", bar: segs(Math.max(1, m.tasks.length), doneCount, "#A78BFA") },
-    { label: "10K RACE", lc: "#FFB39E", v: String(m.daysTo10k), u: "days", sub: "Sun 7 Feb", bar: segs(7, 7 - Math.ceil(m.daysTo10k / 7), "#FF7A59", "rgba(255,122,89,.25)") },
-    { label: "POCKET MONEY", lc: "#B9F08E", v: m.money ? `₹${fmt(m.money.pocketLeft)}` : "–", u: "", sub: m.money ? `Spent ₹${fmt(m.money.spentMonth)} this month` : "Notion Money not connected", bar: segs(10, m.money ? Math.min(10, (m.money.pocketLeft / 2500) * 10) : 0, "#9BE564") },
-  ];
-  const href = ["/os/recovery", "/os/strain", "/os/body#fuel", "/os/body#fuel", "/os/recovery#sleep", "#today", "/os/body#run", "/os/money"];
+  const scale = Math.max(100, m.strain, m.target);
+  const weeksLeft = Math.ceil(m.daysTo10k / 7);
+  const kcalLeft = tg.kcal - day.kcal;
+  const protLeft = Math.round(tg.protein - day.protein);
+
   return (
-    <section className="vitals" aria-label="Today at a glance">
-      {tiles.map((t, i) => (
-        <a key={t.label} href={href[i]} className="vital in" style={{ animationDelay: `${i * 0.04}s` }}>
-          <div className="label" style={{ color: t.lc }}>{t.label}</div>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-            <span className="v">{t.v}</span>
-            <span className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>{t.u}</span>
+    <section className="groups" aria-label="Today at a glance">
+      <div className="group g-body">
+        <div className="label glabel">Body</div>
+        <div className="tiles" style={{ "--n": 4 } as React.CSSProperties}>
+          <Tile
+            i={0}
+            href="/os/recovery"
+            label="Recovery"
+            lc="var(--amber-2)"
+            v={m.rec != null ? String(m.rec) : "–"}
+            u="%"
+            aside={m.rec != null ? <Ring value={m.rec} color="#FFB547" /> : undefined}
+            meter={<Bar value={m.rec ?? 0} color="var(--amber)" />}
+            sub={m.rec != null ? `HRV ${m.hrv != null ? Math.round(m.hrv) : "–"} · RHR ${m.rhr ?? "–"}${m.recFrom && m.recFrom !== "last night" ? ` · from ${m.recFrom}` : ""}` : "Waiting for Fitbit"}
+          />
+          <Tile
+            i={1}
+            href="/os/strain"
+            label="Strain"
+            lc="var(--sky-2)"
+            v={String(m.strain)}
+            u={`/ ${m.target}`}
+            meter={<Bar value={(m.strain / scale) * 100} color="linear-gradient(90deg, #5AC8FA, #B4E6FF)" tick={(m.target / scale) * 100} />}
+            sub={m.advice.headline}
+          />
+          <Tile
+            i={2}
+            href="/os/recovery#sleep"
+            label="Sleep"
+            lc="var(--pink-2)"
+            v={n ? hm(n.mins) : "–"}
+            u={n?.score != null ? `score ${n.score}` : undefined}
+            meter={
+              <div className="stack" aria-hidden="true">
+                {n ? (
+                  <>
+                    <div style={{ flex: n.deep, background: "#7C3AED" }} />
+                    <div style={{ flex: n.rem, background: "#E0569B" }} />
+                    <div style={{ flex: n.light, background: "#6B4A6A" }} />
+                    <div style={{ flex: Math.max(0, 450 - n.mins), background: "rgba(255,255,255,.08)" }} />
+                  </>
+                ) : (
+                  <div style={{ flex: 1, background: "rgba(255,255,255,.08)" }} />
+                )}
+              </div>
+            }
+            sub={n ? (n.mins >= 450 ? `Bed ${n.bed ?? "–"} · up ${n.up ?? "–"}` : `${hm(450 - n.mins)} short of 7h30`) : "No night synced yet"}
+          />
+          <Tile
+            i={3}
+            href="#today"
+            label="Tasks"
+            lc="var(--violet-2)"
+            v={String(doneCount)}
+            u={`of ${m.tasks.length}`}
+            meter={<Bar value={m.tasks.length ? (doneCount / m.tasks.length) * 100 : 0} color="var(--violet)" />}
+            sub={m.carried ? `${m.carried} carried over` : "Nothing carried over"}
+          />
+        </div>
+      </div>
+
+      <div className="group">
+        <div className="label glabel">Fuel</div>
+        <a href="/os/body#fuel" className="fuel in" style={{ animationDelay: ".16s" }}>
+          <div className="frow">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 22 }}>
+              <span className="label" style={{ color: "var(--green-2)" }}>Kcal</span>
+              <span className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>{kcalLeft > 0 ? `${fmt(kcalLeft)} to go` : `+${fmt(-kcalLeft)}`}</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+              <span className="v">{fmt(day.kcal)}</span>
+              <span className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>/ {fmt(tg.kcal)}</span>
+            </div>
+            <Bar value={(day.kcal / tg.kcal) * 100} color="var(--green)" />
           </div>
-          <div className="segs" aria-hidden="true">
-            {t.bar.map((s, j) => (
-              <div key={j} style={{ flex: s.f, background: s.c }} />
-            ))}
+          <div className="fdiv" />
+          <div className="frow">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 22 }}>
+              <span className="label" style={{ color: "var(--amber-2)" }}>Protein</span>
+              <span className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>{protLeft > 0 ? `${protLeft} g to go` : m.proteinStreak >= 2 ? `${m.proteinStreak} days in a row` : "Target hit"}</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+              <span className="v">{Math.round(day.protein)}</span>
+              <span className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>g / {tg.protein}</span>
+            </div>
+            <Bar value={(day.protein / tg.protein) * 100} color="var(--amber)" />
           </div>
-          <div className="ellip" style={{ fontSize: 12, color: "var(--muted)" }}>{t.sub}</div>
         </a>
-      ))}
+      </div>
+
+      <div className="group">
+        <div className="label glabel">Life</div>
+        <div className="tiles" style={{ "--n": 2 } as React.CSSProperties}>
+          <Tile
+            i={6}
+            href="/os/body#run"
+            label="10K race"
+            lc="var(--coral-2)"
+            v={String(m.daysTo10k)}
+            u="days"
+            meter={
+              <div className="weeks" aria-hidden="true">
+                {Array.from({ length: 7 }, (_, j) => (
+                  <div key={j} style={{ background: j < 7 - weeksLeft ? "var(--coral)" : "rgba(255,122,89,.22)" }} />
+                ))}
+              </div>
+            }
+            sub="Sun 7 Feb"
+          />
+          <Tile
+            i={7}
+            href="/os/money"
+            label="Pocket money"
+            lc="var(--green-2)"
+            v={m.money ? `₹${fmt(m.money.pocketLeft)}` : "–"}
+            meter={<Bar value={m.money ? (m.money.pocketLeft / 2500) * 100 : 0} color="var(--green)" />}
+            sub={m.money ? `₹${fmt(m.money.spentMonth)} spent this month` : "Notion Money not connected"}
+          />
+        </div>
+      </div>
     </section>
   );
 }
