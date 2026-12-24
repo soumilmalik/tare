@@ -12,6 +12,10 @@ export const metadata: Metadata = {
   applicationName: "Tare",
   title: "Tare",
   description: "Track calories, protein and water.",
+  // A plain file in public/, not app/manifest.ts: Next lets an app/manifest.ts
+  // win over the /os layout's own manifest, so the Life OS home-screen icon
+  // opened Tare. Set this way, /os can override it.
+  manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     title: "Tare",
