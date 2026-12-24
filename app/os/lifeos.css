@@ -147,3 +147,12 @@
 .los .notice { margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; border: 1px solid rgba(255, 181, 71, 0.35); background: rgba(255, 181, 71, 0.07); font-size: 13px; line-height: 1.45; color: var(--text-2); }
 .los .notice b { color: var(--amber-2); font-weight: 600; }
 .los [id] { scroll-margin-top: 16px; }
+
+/* Instant open: the saved copy shown while syncing doesn't animate, and fresh data swaps in place. */
+html[data-snap] .los .in, html[data-snap] .los .ln, html[data-snap] .los .rg, html[data-snap] .los .gr, html[data-snap] .los .fd, .los .snap * { animation: none !important; }
+.los .snap { pointer-events: none; }
+.los .syncing { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); background: rgba(14, 14, 18, 0.9); font-family: var(--font-geist-mono), monospace; font-size: 10.5px; letter-spacing: 0.14em; color: var(--muted); }
+.los .syncing.floating { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 20; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.los .syncing .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); animation: los-pulse 1.2s ease-in-out infinite; }
+@keyframes los-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .los .syncing .pulse { animation: none; } }

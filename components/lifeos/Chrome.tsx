@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useTransition } from "react";
+import { Syncing } from "@/components/lifeos/Snapshot";
 
 const LINKS = [
   { href: "/os", label: "HOME" },
@@ -67,17 +68,19 @@ export function TabBar() {
   );
 }
 
-/** Re-reads Tare, Fitbit and Notion every few minutes and whenever the app comes back to the front. */
+/** Re-reads Tare, Fitbit and Notion every few minutes and whenever the app comes back to the front, saying "Syncing" while it does. */
 export function AutoRefresh({ every = 180 }: { every?: number }) {
   const router = useRouter();
+  const [pending, start] = useTransition();
   useEffect(() => {
-    const id = setInterval(() => router.refresh(), every * 1000);
-    const onVis = () => document.visibilityState === "visible" && router.refresh();
+    const refresh = () => start(() => router.refresh());
+    const id = setInterval(refresh, every * 1000);
+    const onVis = () => document.visibilityState === "visible" && refresh();
     document.addEventListener("visibilitychange", onVis);
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVis);
     };
   }, [router, every]);
-  return null;
+  return pending ? <Syncing floating /> : null;
 }

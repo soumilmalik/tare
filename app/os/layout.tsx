@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Big_Shoulders, Geist, Geist_Mono } from "next/font/google";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { AutoRefresh, TabBar, TopBar } from "@/components/lifeos/Chrome";
 import { NotionNotice } from "@/components/lifeos/NotionNotice";
+import { SnapshotSaver } from "@/components/lifeos/Snapshot";
 import { isAllowed } from "@/lib/lifeos/access";
 import { createClient } from "@/lib/supabase/server";
 import "./lifeos.css";
@@ -39,11 +41,17 @@ export default async function LifeOsLayout({ children }: { children: React.React
     <div className={`los ${geist.variable} ${mono.variable} ${display.variable}`}>
       <div className="wrap">
         <TopBar />
-        <NotionNotice />
-        {children}
+        {/* Notion's check never holds up the page. */}
+        <Suspense fallback={null}>
+          <NotionNotice />
+        </Suspense>
+        <main id="los-main" style={{ display: "flex", flexDirection: "column", gap: "inherit" }}>
+          {children}
+        </main>
       </div>
       <TabBar />
       <AutoRefresh />
+      <SnapshotSaver />
     </div>
   );
 }
