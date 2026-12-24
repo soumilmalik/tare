@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { safeNextPath } from "@/lib/next-path";
 import { createClient } from "@/lib/supabase/server";
 
 /** Google sends the user back here; swap the one-time code for a session. */
@@ -9,7 +10,7 @@ export async function GET(request: NextRequest) {
   if (code) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(`${origin}/`);
+    if (!error) return NextResponse.redirect(`${origin}${safeNextPath(searchParams.get("next"))}`);
   }
 
   // Supabase reports a rejected signup (email not on the access list) as a

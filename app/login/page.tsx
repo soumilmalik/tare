@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { safeNextPath } from "@/lib/next-path";
 import { createClient } from "@/lib/supabase/client";
 
 const RESEND_SECONDS = 60;
@@ -20,7 +21,10 @@ export default function LoginPage() {
 }
 
 function Login() {
-  const callbackError = CALLBACK_ERRORS[useSearchParams().get("error") ?? ""] ?? null;
+  const params = useSearchParams();
+  const callbackError = CALLBACK_ERRORS[params.get("error") ?? ""] ?? null;
+  // Where they were headed before sign-in (e.g. /os for Life OS).
+  const next = safeNextPath(params.get("next"));
 
   const [step, setStep] = useState<"choose" | "email" | "code">("choose");
   const [email, setEmail] = useState("");
@@ -41,7 +45,7 @@ function Login() {
     const { error } = await createClient().auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: `${window.location.origin}/auth/callback${next === "/" ? "" : `?next=${encodeURIComponent(next)}`}`,
         queryParams: { prompt: "select_account" },
       },
     });
@@ -81,7 +85,7 @@ function Login() {
       return setError(friendlyError(error.message));
     }
     // Full navigation so the server sees the new session cookie.
-    window.location.replace("/");
+    window.location.replace(next);
   }
 
   const back = (to: "choose" | "email") => () => {
