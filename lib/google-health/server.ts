@@ -269,32 +269,48 @@ export async function syncUser(userId: string, days = 3) {
   const row = (day: string) => byDay.get(day) ?? byDay.set(day, {}).get(day)!;
   const problems: string[] = [];
 
-  // Sleep — counted on the day you woke up; the main sleep wins over naps.
+  // Sleep — counted on the day you woke up. Every session that ends that day is added up
+  // (main sleep + going back to bed + naps), like Fitbit's daily total. Bed and wake times
+  // stay those of the main sleep.
   try {
     // reconcile merges overlapping records from several sources (Google's advice for sleep).
     const filter = `sleep.interval.civil_end_time >= "${start}" AND sleep.interval.civil_end_time < "${endExclusive}"`;
     const points = await listAll(token, `sleep/dataPoints:reconcile?pageSize=25&filter=${encodeURIComponent(filter)}`);
-    const best = new Map<string, NonNullable<DataPoint["sleep"]>>();
+    type Sleep = NonNullable<DataPoint["sleep"]>;
+    const perDay = new Map<string, Sleep[]>();
     for (const p of points) {
       const s = p.sleep;
       const day = s ? localDay(s.interval.civilEndTime, s.interval.endTime, s.interval.endUtcOffset, tz) : null;
       if (!s || !day) continue;
-      const prev = best.get(day);
-      const mins = num(s.summary?.minutesAsleep) ?? 0;
-      const prevMins = num(prev?.summary?.minutesAsleep) ?? 0;
-      const better = !prev || (s.metadata?.mainSleep && !prev.metadata?.mainSleep) || (!!s.metadata?.mainSleep === !!prev.metadata?.mainSleep && mins > prevMins);
-      if (better) best.set(day, s);
+      perDay.set(day, [...(perDay.get(day) ?? []), s]);
     }
-    for (const [day, s] of best) {
-      const stage = (t: string) => num(s.summary?.stagesSummary?.find((x) => x.type === t)?.minutes);
+    const mins = (s: Sleep) => num(s.summary?.minutesAsleep) ?? 0;
+    const ms = (t?: string) => (t ? Date.parse(t) : NaN);
+    const best = new Map<string, Sleep>();
+    for (const [day, all] of perDay) {
+      // Main sleep first, then longest; skip any session overlapping one already counted (no double counting).
+      const sorted = [...all].sort((a, b) => Number(!!b.metadata?.mainSleep) - Number(!!a.metadata?.mainSleep) || mins(b) - mins(a));
+      const kept: Sleep[] = [];
+      for (const s of sorted) {
+        const a0 = ms(s.interval.startTime), a1 = ms(s.interval.endTime);
+        const overlaps = kept.some((k) => a0 < ms(k.interval.endTime) && ms(k.interval.startTime) < a1);
+        if (!overlaps) kept.push(s);
+      }
+      const main = kept[0];
+      best.set(day, main);
+      const total = (f: (s: Sleep) => number | null) => {
+        const vals = kept.map(f).filter((v): v is number => v != null);
+        return vals.length ? vals.reduce((x, y) => x + y, 0) : null;
+      };
+      const stage = (t: string) => total((s) => num(s.summary?.stagesSummary?.find((x) => x.type === t)?.minutes));
       Object.assign(row(day), {
-        sleep_minutes: num(s.summary?.minutesAsleep),
+        sleep_minutes: total((s) => num(s.summary?.minutesAsleep)),
         sleep_deep_minutes: stage("DEEP"),
         sleep_rem_minutes: stage("REM"),
         sleep_light_minutes: stage("LIGHT"),
         sleep_awake_minutes: stage("AWAKE"),
-        sleep_start: s.interval.startTime ?? null,
-        sleep_end: s.interval.endTime ?? null,
+        sleep_start: main.interval.startTime ?? null,
+        sleep_end: main.interval.endTime ?? null,
       });
     }
     const sleeps = points.filter((p) => p.sleep).length;
