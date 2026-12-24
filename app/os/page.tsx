@@ -19,16 +19,24 @@ export default async function Home() {
   const food = foodDay(now);
   const [tare, tasks, money] = await Promise.all([
     loadTare(today, food),
-    loadTasks(today, addDays(today, -1), addDays(today, 1)).catch(() => [] as Task[]),
+    loadTasks(today, addDays(today, -6), addDays(today, 1)).catch(() => [] as Task[]),
     loadMoney().catch(() => null),
   ]);
+  // When Fitbit last synced, so a stale sync is obvious (amber after 3 hours).
+  const last = tare.healthSync?.lastSynced ?? null;
+  const synced = last
+    ? { at: istToday(new Date(last)) === today ? istClock(last) : `${shortDate(istToday(new Date(last)))} ${istClock(last)}`, stale: now.getTime() - Date.parse(last) > 3 * 3600 * 1000 }
+    : null;
   const m = buildHome(tare, tasks, today, food, now.toISOString(), money ? moneySummary(money, today) : null);
 
   return (
     <>
       <section className="greet in">
         <span className="label" style={{ fontSize: 11.5, color: "var(--muted)" }}>
-          {shortDate(today)} · {istClock(now.toISOString())}
+          {shortDate(today)} · Updated {istClock(now.toISOString())}
+          {synced && (
+            <span className={`synced${synced.stale ? " stale" : ""}`}> · Fitbit synced {synced.at}</span>
+          )}
         </span>
         <h1>{greeting(istParts(now).h)}, Soumil</h1>
         <p>

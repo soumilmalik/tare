@@ -24,10 +24,12 @@
 .los {
   color: var(--text);
   font-family: var(--font-geist), system-ui, sans-serif;
-  /* A barely-there lift at the top fading into the base black; the dot grid sits faintly on top. */
+  /* A soft, cool lift at the top fading into the base black; the dot grid sits faintly on top. */
   background:
-    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.04) 1px, transparent 0) 0 0 / 24px 24px,
-    linear-gradient(180deg, #111115 0, #0b0b0e 360px, var(--bg) 720px) no-repeat,
+    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.035) 1px, transparent 0) 0 0 / 24px 24px,
+    radial-gradient(90% 55% at 50% -12%, rgba(150, 160, 195, 0.16), transparent 70%) no-repeat,
+    radial-gradient(55% 45% at 100% 35%, rgba(167, 139, 250, 0.05), transparent 70%) no-repeat,
+    linear-gradient(180deg, #15151b 0, #0c0c10 520px, var(--bg) 1100px) no-repeat,
     var(--bg);
   min-height: 100dvh;
   -webkit-font-smoothing: antialiased;
@@ -156,3 +158,15 @@ html[data-snap] .los .in, html[data-snap] .los .ln, html[data-snap] .los .rg, ht
 .los .syncing .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); animation: los-pulse 1.2s ease-in-out infinite; }
 @keyframes los-pulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .los .syncing .pulse { animation: none; } }
+
+/* Frosted surfaces: cards and tiles let the gradient through, softened by blur, with a hairline top light. */
+.los .card, .los .vital, .los .fuel {
+  background: linear-gradient(180deg, rgba(26, 26, 33, 0.62), rgba(14, 14, 18, 0.58));
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
+  backdrop-filter: blur(14px) saturate(125%);
+}
+@media (max-width: 720px) { .los .tabbar { background: rgba(22, 22, 27, 0.72); -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); } }
+.los .synced { color: var(--dim); }
+.los .synced.stale { color: var(--amber-2); }

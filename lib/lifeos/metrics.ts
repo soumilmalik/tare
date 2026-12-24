@@ -1,6 +1,7 @@
 import type { HealthDay, TareData, Workout } from "@/lib/lifeos/tare";
 import type { Task } from "@/lib/lifeos/notion";
 import { sessionOn, strainOf, targetFor, todayAdvice } from "@/lib/lifeos/training";
+import { byImportance } from "@/lib/lifeos/task-order";
 import { addDays, dayMonth, dayName, daysBetween, dow, hm, istClock, istHour } from "@/lib/lifeos/time";
 
 /**
@@ -84,7 +85,7 @@ export function buildHome(t: TareData, tasks: Task[], today: string, foodToday: 
   // Tasks for the Today list: today's items plus open one-offs carried over.
   const todays = tasks
     .filter((x) => x.due === today || (!x.done && !x.routine && x.due != null && x.due < today))
-    .sort((a, b) => Number(a.due !== today) - Number(b.due !== today) || (a.priority ?? "P9").localeCompare(b.priority ?? "P9"));
+    .sort(byImportance);
   const carried = todays.filter((x) => x.due !== today).length;
 
   // Last 7 nights' bedtimes.
@@ -149,7 +150,7 @@ export function buildHome(t: TareData, tasks: Task[], today: string, foodToday: 
     alerts: alerts.slice(0, 5),
     dial: dial(t, today, foodToday, nowIso),
     momentum: momentum(t, foodToday),
-    week: isoWeek(t, foodToday),
+    week: isoWeek(t, foodToday, tasks),
     sleepRows: sleepRows(nights),
     sleepAvg: mean(nights.map((n) => n.sleep!)) ?? 0,
     recSeries: health.map((h, i) => ({ day: h.day, rec: recoveryAt(health, i) })),
@@ -241,19 +242,41 @@ function momentum(t: TareData, foodToday: string) {
 
 /* ---------- 3D week ---------- */
 
-function isoWeek(t: TareData, foodToday: string) {
+/** "Chest + triceps" → "CHEST/TRI", from the ticked Notion workout task. */
+function bodyPart(title: string) {
+  const t = title.toLowerCase();
+  const parts = [
+    [/chest/, "CHEST"], [/back/, "BACK"], [/shoulder/, "DELTS"], [/leg/, "LEGS"],
+    [/tricep|\btri\b/, "TRI"], [/bicep|\bbi\b/, "BI"], [/forearm/, "FORE"],
+  ] as const;
+  const hit = parts.filter(([re]) => re.test(t)).map(([, n]) => n);
+  return hit.length ? hit.join("/") : null;
+}
+
+const KIND_COLOR = { RUN: "#FFB39E", WALK: "#7FD4FF", GYM: "#C4B5FD" } as const;
+
+function isoWeek(t: TareData, foodToday: string, tasks: Task[]) {
   const dates = Array.from({ length: 7 }, (_, i) => addDays(foodToday, i - 6));
   const top = Math.max(3300, ...t.days.map((d) => d.kcal));
+  let sessions = 0;
   const bars = dates.map((d, i) => {
     const k = t.days.find((x) => x.date === d)?.kcal ?? 0;
     const x = 30 + i * 54, y = 200, bw = 30, dx = 12, dy = 9, h = k ? (k / top) * 160 : 4;
     const pt = (a: number, b: number) => `${a.toFixed(1)},${b.toFixed(1)}`;
     const hit = k >= t.targets.kcal, none = !k;
-    const ws = t.workouts.filter((w) => w.day === d && w.minutes >= 15);
-    const w = ws.some((x) => /RUN/i.test(x.type ?? "")) ? "RUN" : ws.some((x) => /STRENGTH|WORKOUT/i.test(x.type ?? "")) ? "GYM" : ws.length ? "WALK" : "";
+    // Every session of the day, in time order; gym shows the body part from Notion.
+    const part = tasks.filter((x) => x.done && x.due === d && x.area === "Health").map((x) => bodyPart(x.title)).find(Boolean) ?? null;
+    const ws = t.workouts.filter((w) => w.day === d && w.minutes >= 15).sort((a, b) => (a.start < b.start ? -1 : 1));
+    const kinds: { t: string; c: string }[] = [];
+    for (const w of ws) {
+      const kind = /RUN/i.test(w.type ?? "") ? "RUN" : /STRENGTH|WORKOUT|WEIGHT/i.test(w.type ?? "") ? "GYM" : "WALK";
+      if (kind !== "WALK") sessions++;
+      const label = kind === "GYM" ? part ?? "GYM" : kind;
+      if (!kinds.some((q) => q.t === label)) kinds.push({ t: label, c: KIND_COLOR[kind] });
+    }
     return {
       d: dow(d),
-      w,
+      ws: kinds.slice(0, 2),
       front: [pt(x, y), pt(x + bw, y), pt(x + bw, y - h), pt(x, y - h)].join(" "),
       side: [pt(x + bw, y), pt(x + bw + dx, y - dy), pt(x + bw + dx, y - h - dy), pt(x + bw, y - h)].join(" "),
       top: [pt(x, y - h), pt(x + bw, y - h), pt(x + bw + dx, y - h - dy), pt(x + dx, y - h - dy)].join(" "),
@@ -264,10 +287,8 @@ function isoWeek(t: TareData, foodToday: string) {
       ct: none ? "transparent" : hit ? "#C8F7A3" : "#5E9441",
       st: none ? "rgba(255,255,255,.3)" : "none",
       dash: none ? "3 3" : "none",
-      wc: w === "RUN" ? "#FFB39E" : w === "WALK" ? "#7FD4FF" : "#C4B5FD",
     };
   });
-  const sessions = dates.reduce((a, d) => a + (t.workouts.some((w) => w.day === d && w.minutes >= 15 && !/WALK/i.test(w.type ?? "")) ? 1 : 0), 0);
   const logged = dates.filter((d) => t.days.some((x) => x.date === d && x.kcal > 0)).length;
   return { bars, targetY: +(200 - (t.targets.kcal / top) * 160 - 4).toFixed(1), sessions, logged };
 }

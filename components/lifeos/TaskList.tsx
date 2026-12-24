@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Task } from "@/lib/lifeos/notion";
+import { byImportance } from "@/lib/lifeos/task-order";
 
 const AREA: Record<string, string> = { Health: "#6EE7A0", Academics: "#6FA8FF", Extracurricular: "#B18CFF", Personal: "#FF9F5A" };
 
@@ -57,7 +58,7 @@ export function TaskList({ initial, today, from, to, filter = "today", area, com
           .sort((a, b) => (a.due! < b.due! ? -1 : a.due! > b.due! ? 1 : 0))
       : tasks
           .filter((t) => t.due === today || (!t.done && !t.routine && t.due != null && t.due < today))
-          .sort((a, b) => Number(a.due !== today) - Number(b.due !== today) || (a.priority ?? "P9").localeCompare(b.priority ?? "P9"));
+          .sort(byImportance);
   const list = compact ? shown.slice(0, 5) : shown;
   const done = shown.filter((t) => t.done).length;
 
