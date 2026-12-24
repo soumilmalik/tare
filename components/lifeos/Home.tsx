@@ -297,7 +297,7 @@ export function IsoWeek({ m }: { m: HomeModel }) {
         <h2>This week</h2>
         <span className="label" style={{ color: "var(--muted)" }}>KCAL · TRAINING</span>
       </div>
-      <svg viewBox="0 0 420 250" style={{ width: "100%", height: "auto" }} role="img" aria-label="3D bars of calories for the last 7 days, with training under each day">
+      <svg viewBox="0 0 420 262" style={{ width: "100%", height: "auto" }} role="img" aria-label="3D bars of calories for the last 7 days, with every training session under each day">
         <path d="M20 200 L400 200 L420 188 L40 188 Z" fill="rgba(255,255,255,.03)" />
         <line x1="20" y1={w.targetY} x2="410" y2={w.targetY} stroke="rgba(155,229,100,.45)" strokeDasharray="3 5" />
         {w.bars.map((b, i) => (
@@ -308,7 +308,9 @@ export function IsoWeek({ m }: { m: HomeModel }) {
               <polygon points={b.top} fill={b.ct} stroke={b.st} strokeDasharray={b.dash} />
             </g>
             <text x={b.lx} y="222" fill="#A1A1AA" fontFamily="var(--font-geist-mono)" fontSize="11" textAnchor="middle">{b.d}</text>
-            <text x={b.lx} y="240" fill={b.wc} fontFamily="var(--font-geist-mono)" fontSize="10" textAnchor="middle">{b.w}</text>
+            {b.ws.map((w, j) => (
+              <text key={j} x={b.lx} y={239 + j * 13} fill={w.c} fontFamily="var(--font-geist-mono)" fontSize={w.t.length > 6 ? 8.5 : 10} textAnchor="middle">{w.t}</text>
+            ))}
           </g>
         ))}
       </svg>

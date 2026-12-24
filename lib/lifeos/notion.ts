@@ -104,6 +104,8 @@ export type Task = {
   effort: string | null;
   area: string | null;
   routine: boolean;
+  /** Notion's Type (One-off / Routine), or null when it was left empty. */
+  kind: string | null;
 };
 
 function toTask(p: Page): Task {
@@ -117,6 +119,7 @@ function toTask(p: Page): Task {
     effort: pr.Effort?.select?.name ?? null,
     area: pr.Area?.select?.name ?? null,
     routine: pr.Type?.select?.name === "Routine",
+    kind: pr.Type?.select?.name ?? null,
   };
 }
 
