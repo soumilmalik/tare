@@ -5,7 +5,8 @@ import { DEFAULT_TZ, logicalDate } from "@/lib/dates";
 
 /**
  * Google Health API (successor to the Fitbit Web API) — OAuth + a small sync
- * that copies sleep, resting heart rate, HRV, steps and workouts into Supabase.
+ * that copies sleep, resting heart rate, HRV, steps and workouts into Supabase,
+ * and copies Tare's meals and water back out to Google Health.
  * Docs: https://developers.google.com/health
  */
 
@@ -17,7 +18,11 @@ export const SCOPES = [
   "https://www.googleapis.com/auth/googlehealth.sleep.readonly",
   "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly",
   "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly",
+  // Lets Tare add meals and water to Google Health. Older sign-ins don't have
+  // it; those keep reading as before and skip the copy until they reconnect.
+  "https://www.googleapis.com/auth/googlehealth.nutrition.writeonly",
 ];
+const NUTRITION_WRITE_SCOPE = "https://www.googleapis.com/auth/googlehealth.nutrition.writeonly";
 
 // Refresh tokens last 7 days while the Google project is in "Testing" mode.
 const TESTING_REFRESH_DAYS = 7;
@@ -396,12 +401,269 @@ export async function syncUser(userId: string, days = 3) {
   }
   if (workouts.length) await db.from("health_workouts").upsert(workouts, { onConflict: "user_id,id" });
 
+  // Copy Tare's meals and water to Google Health (only with the write permission).
+  const { data: tokenRow } = await db.from("google_health_tokens").select("scope").eq("user_id", userId).maybeSingle();
+  let pushed = { meals: 0, water: 0 };
+  if (tokenRow?.scope?.split(" ").includes(NUTRITION_WRITE_SCOPE)) {
+    try {
+      pushed = await pushNutrition(userId, token, tz, start, problems);
+    } catch (e) {
+      problems.push(`copy to Google: ${(e as Error).message}`);
+    }
+  }
+
   await db
     .from("google_health_tokens")
     .update({ last_synced_at: new Date().toISOString(), last_error: problems.length ? problems.join(" | ").slice(0, 500) : null })
     .eq("user_id", userId);
 
-  return { days: byDay.size, workouts: workouts.length, problems };
+  return { days: byDay.size, workouts: workouts.length, pushed, problems };
+}
+
+// --- Copying meals and water to Google Health ------------------------------------
+
+type PushItem = {
+  kind: "meal" | "water";
+  id: string;
+  /** False once the meal is deleted or the glass is undone. */
+  live: boolean;
+  /** Changes whenever what Google holds would need to change. */
+  fingerprint: string;
+  body: () => Record<string, unknown>;
+};
+type PushRow = { kind: string; source_id: string; remote_name: string | null; fingerprint: string; pushed_at: string };
+
+const DATA_TYPE = { meal: "nutrition-log", water: "hydration-log" } as const;
+// A pass that crashed mid-copy leaves "pending"; after this long another pass takes over.
+const STALE_PENDING_MS = 15 * 60_000;
+
+/** The zone's UTC offset at that moment, as Google wants it ("19800s"). */
+function utcOffset(at: Date, tz: string) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    })
+      .formatToParts(at)
+      .map((p) => [p.type, p.value]),
+  );
+  const asUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+  return `${Math.round((asUtc - Math.floor(at.getTime() / 1000) * 1000) / 1000)}s`;
+}
+
+function interval(at: string, seconds: number, tz: string) {
+  const start = new Date(at);
+  const end = new Date(start.getTime() + seconds * 1000);
+  return {
+    startTime: start.toISOString(),
+    startUtcOffset: utcOffset(start, tz),
+    endTime: end.toISOString(),
+    endUtcOffset: utcOffset(end, tz),
+  };
+}
+
+function localHour(at: string, tz: string) {
+  return Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", hour: "2-digit" }).format(new Date(at)));
+}
+
+function mealType(at: string, tz: string) {
+  const h = localHour(at, tz);
+  if (h >= 4 && h < 11) return "BREAKFAST";
+  if (h >= 11 && h < 16) return "LUNCH";
+  if (h >= 19 && h < 23) return "DINNER";
+  return "SNACK";
+}
+
+/** Grams or kcal inside Google's allowed range, to one decimal. */
+const amount = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(100000, Math.max(0, Math.round(n * 10) / 10)) : 0;
+};
+
+type Meal = {
+  id: string;
+  logged_at: string;
+  title: string;
+  items: { kcal?: unknown; protein?: unknown; carbs?: unknown; fat?: unknown; fibre?: unknown }[] | null;
+  total_kcal: number;
+  total_protein: number | string;
+  deleted_at: string | null;
+};
+
+function mealItem(m: Meal, tz: string): PushItem {
+  const items = Array.isArray(m.items) ? m.items : [];
+  const sum = (k: "carbs" | "fat" | "fibre") => amount(items.reduce((t, i) => t + (Number(i?.[k]) || 0), 0));
+  const values = {
+    title: m.title,
+    at: m.logged_at,
+    kcal: amount(m.total_kcal),
+    protein: amount(m.total_protein),
+    carbs: sum("carbs"),
+    fat: sum("fat"),
+    fibre: sum("fibre"),
+  };
+  return {
+    kind: "meal",
+    id: m.id,
+    live: !m.deleted_at,
+    fingerprint: JSON.stringify(values),
+    body: () => ({
+      nutritionLog: {
+        interval: interval(m.logged_at, 60, tz),
+        foodDisplayName: m.title,
+        mealType: mealType(m.logged_at, tz),
+        energy: { kcal: values.kcal },
+        totalCarbohydrate: { grams: values.carbs },
+        totalFat: { grams: values.fat },
+        nutrients: [
+          { nutrient: "PROTEIN", quantity: { grams: values.protein } },
+          ...(values.fibre ? [{ nutrient: "DIETARY_FIBER", quantity: { grams: values.fibre } }] : []),
+        ],
+      },
+    }),
+  };
+}
+
+/**
+ * Copy meals and glasses of water from `start` onwards to Google Health, and
+ * keep them matched: an edited meal is replaced (Google can't edit a meal
+ * logged without a food from its database), a deleted meal or undone glass is
+ * removed. google_health_pushes remembers what Google holds for each row.
+ */
+async function pushNutrition(userId: string, token: string, tz: string, start: string, problems: string[]) {
+  const db = createAdminClient();
+  const [{ data: meals, error: mealErr }, { data: water, error: waterErr }] = await Promise.all([
+    db
+      .from("meal_logs")
+      .select("id, logged_at, title, items, total_kcal, total_protein, deleted_at")
+      .eq("user_id", userId)
+      .gte("logical_date", start),
+    db.from("water_logs").select("id, ml, logged_at").eq("user_id", userId).gte("logical_date", start).order("logged_at"),
+  ]);
+  if (mealErr || waterErr) throw new Error((mealErr ?? waterErr)!.message);
+
+  const items: PushItem[] = ((meals ?? []) as Meal[]).map((m) => mealItem(m, tz));
+
+  // Water is one +250 row per glass; a -250 row undoes the latest glass.
+  const glasses = (water ?? []) as { id: string; ml: number; logged_at: string }[];
+  const kept: typeof glasses = [];
+  for (const g of glasses) {
+    if (g.ml > 0) kept.push(g);
+    else kept.pop();
+  }
+  const keptIds = new Set(kept.map((g) => g.id));
+  for (const g of glasses) {
+    if (g.ml <= 0) continue;
+    items.push({
+      kind: "water",
+      id: g.id,
+      live: keptIds.has(g.id),
+      fingerprint: `${g.ml}@${g.logged_at}`,
+      body: () => ({
+        hydrationLog: {
+          interval: interval(g.logged_at, 1, tz),
+          amountConsumed: { milliliters: g.ml, userProvidedUnit: "MILLILITER" },
+        },
+      }),
+    });
+  }
+  if (!items.length) return { meals: 0, water: 0 };
+
+  const rows = new Map<string, PushRow>();
+  const ids = items.map((i) => i.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db
+      .from("google_health_pushes")
+      .select("kind, source_id, remote_name, fingerprint, pushed_at")
+      .eq("user_id", userId)
+      .in("source_id", ids.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    for (const r of (data ?? []) as PushRow[]) rows.set(`${r.kind}:${r.source_id}`, r);
+  }
+
+  const created = { meals: 0, water: 0 };
+  const failures: string[] = [];
+  const now = () => new Date().toISOString();
+
+  for (const item of items) {
+    const row = rows.get(`${item.kind}:${item.id}`);
+    if (row && row.fingerprint === item.fingerprint && item.live) continue; // already in Google as is
+    if (!row && !item.live) continue; // never copied, nothing to remove
+    if (row?.fingerprint === "pending" && Date.now() - Date.parse(row.pushed_at) < STALE_PENDING_MS) continue;
+
+    // Claim the row first, so two passes running at once never copy it twice.
+    if (!row) {
+      const { data } = await db
+        .from("google_health_pushes")
+        .upsert(
+          { user_id: userId, kind: item.kind, source_id: item.id, fingerprint: "pending", pushed_at: now() },
+          { onConflict: "kind,source_id", ignoreDuplicates: true },
+        )
+        .select("source_id");
+      if (!data?.length) continue;
+    } else {
+      const { data } = await db
+        .from("google_health_pushes")
+        .update({ fingerprint: "pending", pushed_at: now() })
+        .eq("kind", item.kind)
+        .eq("source_id", item.id)
+        .eq("fingerprint", row.fingerprint)
+        .select("source_id");
+      if (!data?.length) continue;
+    }
+
+    try {
+      if (row?.remote_name) {
+        try {
+          await api(token, `${DATA_TYPE[item.kind]}/dataPoints:batchDelete`, {
+            method: "POST",
+            body: JSON.stringify({ names: [row.remote_name] }),
+          });
+        } catch (e) {
+          // Already gone from Google (deleted in the Fitbit app): fine.
+          if (!(e instanceof HealthError && e.status === 404)) {
+            await db
+              .from("google_health_pushes")
+              .update({ fingerprint: row.fingerprint })
+              .eq("kind", item.kind)
+              .eq("source_id", item.id);
+            throw e;
+          }
+        }
+      }
+      if (!item.live) {
+        await db.from("google_health_pushes").delete().eq("kind", item.kind).eq("source_id", item.id);
+        continue;
+      }
+      let op: { done?: boolean; response?: { name?: string }; error?: { message?: string } };
+      try {
+        op = await api(token, `${DATA_TYPE[item.kind]}/dataPoints`, { method: "POST", body: JSON.stringify(item.body()) });
+      } catch (e) {
+        // Nothing in Google for this row now: drop the claim so the next pass tries again.
+        await db.from("google_health_pushes").delete().eq("kind", item.kind).eq("source_id", item.id);
+        throw e;
+      }
+      if (op.error) throw new Error(op.error.message ?? "Google returned an error");
+      // Without a name it can't be edited or removed later; keep it so it isn't copied twice.
+      await db
+        .from("google_health_pushes")
+        .update({ remote_name: op.response?.name ?? null, fingerprint: item.fingerprint, pushed_at: now() })
+        .eq("kind", item.kind)
+        .eq("source_id", item.id);
+      if (!op.response?.name) failures.push(`${item.kind}: Google didn't return an id`);
+      created[item.kind === "meal" ? "meals" : "water"]++;
+    } catch (e) {
+      failures.push(`${item.kind}: ${(e as Error).message}`);
+    }
+  }
+  if (failures.length) problems.push(`copy to Google: ${[...new Set(failures)].slice(0, 3).join("; ")}`);
+  return created;
 }
 
 /** Everyone who has connected Google Health and still has a working sign-in. */
