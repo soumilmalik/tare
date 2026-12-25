@@ -58,7 +58,7 @@ export function TaskList({ initial, today, from, to, filter = "today", area, com
           .sort((a, b) => (a.due! < b.due! ? -1 : a.due! > b.due! ? 1 : 0))
       : tasks
           .filter((t) => t.due === today || (!t.done && !t.routine && t.due != null && t.due < today))
-          .sort(byImportance);
+          .sort(byImportance(today));
   const list = compact ? shown.slice(0, 5) : shown;
   const done = shown.filter((t) => t.done).length;
 

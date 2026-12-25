@@ -85,7 +85,7 @@ export function buildHome(t: TareData, tasks: Task[], today: string, foodToday: 
   // Tasks for the Today list: today's items plus open one-offs carried over.
   const todays = tasks
     .filter((x) => x.due === today || (!x.done && !x.routine && x.due != null && x.due < today))
-    .sort(byImportance);
+    .sort(byImportance(today));
   const carried = todays.filter((x) => x.due !== today).length;
 
   // Last 7 nights' bedtimes.
