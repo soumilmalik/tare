@@ -23,7 +23,7 @@ export default async function Wallpaper() {
       <section className="in">
         <h1 className="display" style={{ margin: 0, fontSize: 64, lineHeight: 0.9 }}>WALLPAPER</h1>
         <p className="sub" style={{ maxWidth: 560 }}>
-          A lock screen made from today’s numbers: recovery, target strain, food and your open tasks. The top is left clear for the clock.
+          A lock screen made from today’s numbers: recovery, sleep score, target strain, food and your open tasks. It sits between the clock and the shortcut buttons, so nothing hides behind them.
         </p>
       </section>
 
