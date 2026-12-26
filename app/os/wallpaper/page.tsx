@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { wallpaperKey } from "@/lib/lifeos/wallpaper";
+import { wallpaperKey, waterKey } from "@/lib/lifeos/wallpaper";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +10,15 @@ export default async function Wallpaper() {
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "tare-six.vercel.app";
   const proto = h.get("x-forwarded-proto") ?? "https";
   const url = key ? `${proto}://${host}/api/os/wallpaper?k=${key}` : null;
+  const wk = waterKey();
+  const water = wk ? `${proto}://${host}/api/os/water?k=${wk}` : null;
+  const waterSteps = [
+    "Open Shortcuts → + to make a new shortcut. Name it “Water”.",
+    "Add the action Get Contents of URL and paste the “+1 glass” link below. Tap the arrow next to it and set Method to POST.",
+    "Add the action Show Notification and pick Contents of URL, so you see today’s total after each tap.",
+    "Tap the share button → Add to Home Screen. You can also put it on the Lock Screen (hold the Lock Screen → Customize → tap a bottom button → Shortcut) or the Action button.",
+    "For an undo, make a second shortcut the same way with the “−1 glass” link.",
+  ];
 
   const steps = [
     "Open Shortcuts → Automation → + → Time of Day. Pick 7:00 AM, Daily, and Run Immediately.",
@@ -52,6 +61,23 @@ export default async function Wallpaper() {
           </section>
         )}
       </div>
+
+      {water && (
+        <section className="card in" style={{ display: "flex", flexDirection: "column", gap: 14, animationDelay: ".12s" }}>
+          <div className="label" style={{ color: "var(--muted)" }}>ONE-TAP WATER</div>
+          <p className="sub" style={{ margin: 0 }}>Log a 250 ml glass to Tare with one tap from your Home Screen, Lock Screen or Action button.</p>
+          <ol style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 10, fontSize: 14, lineHeight: 1.5 }}>
+            {waterSteps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+          <div className="label" style={{ color: "var(--muted)", marginTop: 6 }}>+1 GLASS</div>
+          <code className="mono" style={{ fontSize: 12, wordBreak: "break-all", padding: "12px 14px", borderRadius: 10, background: "rgba(255,255,255,.06)", userSelect: "all" }}>{`${water}&ml=250`}</code>
+          <div className="label" style={{ color: "var(--muted)" }}>−1 GLASS (UNDO)</div>
+          <code className="mono" style={{ fontSize: 12, wordBreak: "break-all", padding: "12px 14px", borderRadius: 10, background: "rgba(255,255,255,.06)", userSelect: "all" }}>{`${water}&ml=-250`}</code>
+          <p className="sub" style={{ color: "var(--dim)" }}>These links write to your Tare, so keep them to yourself. They only work with Method set to POST.</p>
+        </section>
+      )}
     </>
   );
 }
