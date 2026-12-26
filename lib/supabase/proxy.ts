@@ -4,7 +4,7 @@ import { safeNextPath } from "@/lib/next-path";
 
 // /api/cron authenticates with CRON_SECRET instead of a session, and the Google
 // Health callback with its signed state (it can open outside the app, signed out).
-const PUBLIC_PATHS = ["/login", "/auth/callback", "/~offline", "/api/cron", "/api/google-health/callback", "/os/manifest.webmanifest", "/api/os/wallpaper"];
+const PUBLIC_PATHS = ["/login", "/auth/callback", "/~offline", "/api/cron", "/api/google-health/callback", "/os/manifest.webmanifest", "/api/os/wallpaper", "/api/os/water"];
 
 /**
  * Refreshes the Supabase session cookie on every navigation and sends
