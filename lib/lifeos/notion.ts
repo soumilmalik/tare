@@ -164,6 +164,8 @@ export type MoneyRow = {
   type: string | null;
   reimburse: boolean;
   reimbursed: boolean;
+  /** Pocket money only: "Cash" or "Online". Empty counts as Online. */
+  mode: string | null;
 };
 
 export async function loadMoney(): Promise<MoneyRow[]> {
@@ -181,6 +183,7 @@ export async function loadMoney(): Promise<MoneyRow[]> {
       type: pr.Type?.select?.name ?? null,
       reimburse: Boolean(pr.Reimburse?.checkbox),
       reimbursed: Boolean(pr.Reimbursed?.checkbox),
+      mode: pr.Mode?.select?.name ?? null,
     };
   });
 }
