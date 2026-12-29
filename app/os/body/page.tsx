@@ -1,5 +1,7 @@
+import { BodyMap } from "@/components/lifeos/BodyMap";
 import { TaskList } from "@/components/lifeos/TaskList";
 import { buildBody } from "@/lib/lifeos/body";
+import { trainingToday } from "@/lib/lifeos/muscles";
 import { loadTasks, type Task } from "@/lib/lifeos/notion";
 import { loadTare } from "@/lib/lifeos/tare";
 import { addDays, foodDay, istToday } from "@/lib/lifeos/time";
@@ -73,7 +75,8 @@ export default async function Body() {
         </section>
       </div>
 
-      <div className="row">
+      <div id="training" className="row">
+        <BodyMap t={trainingToday(tasks, today)} tomorrow={trainingToday(tasks, addDays(today, 1))} style={{ flex: "2 1 280px", animationDelay: ".14s" }} />
         <section className="card in" style={{ flex: "4 1 320px", padding: "18px 12px 12px", animationDelay: ".16s" }}>
           <div className="head" style={{ padding: "0 10px 6px" }}>
             <h2>Training · next 7 days</h2>

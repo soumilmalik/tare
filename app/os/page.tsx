@@ -1,7 +1,9 @@
+import { BodyMap } from "@/components/lifeos/BodyMap";
 import { DayDial, IsoWeek, Momentum, NeedsYou, SleepStages, Vitals } from "@/components/lifeos/Home";
 import { TaskList } from "@/components/lifeos/TaskList";
 import { buildHome } from "@/lib/lifeos/metrics";
 import { moneySummary } from "@/lib/lifeos/money";
+import { trainingToday } from "@/lib/lifeos/muscles";
 import { loadMoney, loadTasks, type Task } from "@/lib/lifeos/notion";
 import { loadTare } from "@/lib/lifeos/tare";
 import { addDays, foodDay, istClock, istParts, istToday, shortDate } from "@/lib/lifeos/time";
@@ -51,6 +53,7 @@ export default async function Home() {
       <Vitals m={m} />
 
       <div className="row" style={{ alignItems: "stretch" }}>
+        <BodyMap t={trainingToday(tasks, today)} tomorrow={trainingToday(tasks, addDays(today, 1))} style={{ flex: "1 1 300px", maxWidth: 560, animationDelay: ".12s" }} />
         <DayDial m={m} />
         <Momentum m={m} />
       </div>
