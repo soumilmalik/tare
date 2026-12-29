@@ -1,7 +1,7 @@
 import type { TareData } from "@/lib/lifeos/tare";
 import { activeMinutes, recoveryAt } from "@/lib/lifeos/metrics";
 import { strainOf } from "@/lib/lifeos/training";
-import { addDays, dayName, daysBetween, hm, istClock } from "@/lib/lifeos/time";
+import { addDays, dayName, daysBetween, hm, istClock, istToday } from "@/lib/lifeos/time";
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const fmt = (n: number) => Math.round(n).toLocaleString("en-IN");
@@ -91,17 +91,42 @@ export function buildBody(t: TareData, today: string, foodToday: string) {
     return { d: String(Number(n.day.slice(8))), h, y: 92 - h, x: 30 + i * 35, tx: 43 + i * 35, short: (n.sleep ?? 0) < 420 };
   });
 
-  // Fitbit activity log.
-  const acts = [...t.workouts]
-    .filter((w) => w.minutes >= 8)
+  // Fitbit activity log, one row per IST day: "Run + Walk", total minutes, per-type minutes.
+  const kindOf = (w: { type: string | null; name: string }) => {
+    const t = `${w.type ?? ""} ${w.name}`;
+    return /RUN/i.test(t) ? "run" : /WALK/i.test(t) ? "walk" : /STRENGTH|WEIGHT|WORKOUT|GYM/i.test(t) ? "gym" : "other";
+  };
+  const KIND_ORDER = ["gym", "run", "walk", "other"];
+  const KIND_LABEL: Record<string, string> = { gym: "Strength", run: "Run", walk: "Walk" };
+  const byDay = new Map<string, Map<string, { label: string; kind: string; min: number; n: number }>>();
+  for (const w of t.workouts) {
+    if (w.minutes < 8) continue;
+    const d = istToday(new Date(w.start));
+    const kind = kindOf(w);
+    const label = KIND_LABEL[kind] ?? w.name;
+    const types = byDay.get(d) ?? new Map();
+    const cur = types.get(label) ?? { label, kind, min: 0, n: 0 };
+    cur.min += w.minutes;
+    cur.n += 1;
+    types.set(label, cur);
+    byDay.set(d, types);
+  }
+  const acts = [...byDay.keys()]
+    .sort()
     .reverse()
     .slice(0, 7)
-    .map((w) => ({
-      n: w.name,
-      d: `${dayName(w.day)} · ${istClock(w.start)}`,
-      m: `${Math.round(w.minutes)} min`,
-      kind: /RUN/i.test(w.type ?? "") ? "run" : /WALK/i.test(w.type ?? "") ? "walk" : "gym",
-    }));
+    .map((d) => {
+      const types = [...byDay.get(d)!.values()].sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.min - a.min);
+      const total = types.reduce((a, x) => a + x.min, 0);
+      const main = types[0].kind;
+      return {
+        n: `${d === today ? "Today" : dayName(d)} · ${types.map((x) => x.label).join(" + ")}`,
+        d: types.length > 1 ? types.map((x) => `${x.label} ${Math.round(x.min)}`).join(" · ") + " min" : `${types[0].n} session${types[0].n === 1 ? "" : "s"}`,
+        m: `${Math.round(total)} min`,
+        kind: main === "other" ? "gym" : main,
+        l: types.map((x) => x.label[0].toUpperCase()).join("").slice(0, 3),
+      };
+    });
 
   // Improving / slipping / needs attention, from simple rules.
   const improving: string[] = [], slipping: string[] = [], attention: string[] = [];

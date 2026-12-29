@@ -202,7 +202,7 @@ export default async function Body() {
             const [c, bg, l] = ACT[a.kind as keyof typeof ACT];
             return (
               <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,.05)" }}>
-                <span className="mono" style={{ flex: "none", width: 32, height: 32, borderRadius: 9, background: bg, color: c, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12 }}>{l}</span>
+                <span className="mono" style={{ flex: "none", width: 32, height: 32, borderRadius: 9, background: bg, color: c, display: "flex", alignItems: "center", justifyContent: "center", fontSize: a.l.length > 1 ? 11 : 12, letterSpacing: a.l.length > 1 ? -0.5 : 0 }}>{a.l || l}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 14 }}>{a.n}</div>
                   <div style={{ fontSize: 12, color: "var(--muted)" }}>{a.d}</div>
