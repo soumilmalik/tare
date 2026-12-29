@@ -170,3 +170,12 @@ html[data-snap] .los .in, html[data-snap] .los .ln, html[data-snap] .los .rg, ht
 @media (max-width: 720px) { .los .tabbar { background: rgba(22, 22, 27, 0.72); -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); } }
 .los .synced { color: var(--dim); }
 .los .synced.stale { color: var(--amber-2); }
+
+/* Training today: body outline with today's muscles filled in. Text beside the figure on a phone, above it on a narrow desktop card. */
+.los .bodymap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.los .bodymap:hover { border-color: rgba(255, 255, 255, 0.14); }
+.los .bm-text { flex: 1 1 130px; min-width: 0; display: flex; flex-direction: column; gap: 6px; align-self: flex-start; }
+.los .bm-text h2 { line-height: 1.02; }
+.los .bm-chips { display: flex; gap: 6px; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; }
+.los .bm-chips span { padding: 4px 8px; border-radius: 999px; }
+.los .bm-fig { flex: 1 0 160px; max-width: 250px; height: auto; margin: 0 auto; display: block; }
