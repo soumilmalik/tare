@@ -170,7 +170,7 @@ export function Vitals({ m }: { m: HomeModel }) {
             lc="var(--green-2)"
             v={m.money ? `₹${fmt(m.money.pocketLeft)}` : "–"}
             meter={<Bar value={m.money ? (m.money.pocketLeft / 2500) * 100 : 0} color="var(--green)" />}
-            sub={m.money ? `₹${fmt(m.money.spentMonth)} spent this month` : "Notion Money not connected"}
+            sub={m.money ? `Cash ₹${fmt(m.money.pocketCash)} · Online ₹${fmt(m.money.pocketOnline)}` : "Notion Money not connected"}
           />
         </div>
       </div>

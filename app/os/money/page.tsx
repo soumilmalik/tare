@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 
 const CAT: Record<string, string> = { Fuel: "#FF7A59", Food: "#FFB547", Shopping: "#A78BFA", Other: "#5AC8FA", "Pocket money": "#9BE564" };
 const inr = (n: number) => `₹${Math.round(Math.abs(n)).toLocaleString("en-IN")}`;
+const sinr = (n: number) => `${n < 0 ? "−" : ""}${inr(n)}`;
 
 export default async function Money() {
   const today = istToday();
@@ -27,13 +28,14 @@ export default async function Money() {
     <>
       <div className="vitals">
         {[
-          ["POCKET MONEY LEFT", inr(s.pocketLeft), "#B9F08E"],
-          ["SPENT THIS MONTH", inr(s.spentMonth), "#FFB39E"],
-          ["MOM OWES YOU", inr(s.owed), "#7FD4FF"],
-        ].map(([l, v, c], i) => (
+          ["POCKET MONEY LEFT", sinr(s.pocketLeft), "#B9F08E", `Cash ${sinr(s.pocketCash)} · Online ${sinr(s.pocketOnline)}`],
+          ["SPENT THIS MONTH", inr(s.spentMonth), "#FFB39E", null],
+          ["MOM OWES YOU", inr(s.owed), "#7FD4FF", null],
+        ].map(([l, v, c, sub], i) => (
           <div key={l} className="vital in" style={{ animationDelay: `${i * 0.05}s` }}>
-            <div className="label" style={{ color: c }}>{l}</div>
+            <div className="label" style={{ color: c ?? undefined }}>{l}</div>
             <div className="v">{v}</div>
+            {sub && <div className="vsub">{sub}</div>}
           </div>
         ))}
       </div>
@@ -65,6 +67,7 @@ export default async function Money() {
               <span style={{ width: 8, height: 8, borderRadius: 2, background: CAT[r.category ?? "Other"] ?? "#8A8A93" }} />
               <span className="ellip" style={{ flex: 1, minWidth: 0, fontSize: 14 }}>
                 {r.item}
+                {r.mode === "Cash" && <span className="mono" style={{ fontSize: 10, marginLeft: 8, color: "var(--amber-2)" }}>CASH</span>}
                 {r.reimburse && <span className="mono" style={{ fontSize: 10, marginLeft: 8, color: r.reimbursed ? "var(--dim)" : "var(--sky-2)" }}>{r.reimbursed ? "PAID BACK" : "TO BE PAID BACK"}</span>}
               </span>
               <span className="mono" style={{ fontSize: 13, color: r.amount >= 0 ? "var(--green)" : "var(--text)" }}>{r.amount >= 0 ? "+" : "−"}{inr(r.amount)}</span>

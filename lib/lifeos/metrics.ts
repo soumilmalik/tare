@@ -52,7 +52,7 @@ const bedtimeLateness = (iso: string) => {
 
 export type HomeModel = ReturnType<typeof buildHome>;
 
-export function buildHome(t: TareData, tasks: Task[], today: string, foodToday: string, nowIso: string, money: { pocketLeft: number; spentMonth: number } | null) {
+export function buildHome(t: TareData, tasks: Task[], today: string, foodToday: string, nowIso: string, money: { pocketLeft: number; pocketCash: number; pocketOnline: number; spentMonth: number } | null) {
   const health = t.health;
   const lastIdx = (() => {
     for (let i = health.length - 1; i >= 0; i--) if (health[i].sleep != null && health[i].day <= today) return i;
